@@ -381,5 +381,41 @@
         "Understood, Luis. Since a confirmed date isn't available today, please have your intake team send the verification and booked date to our fax at (312) 555-0141 or call (312) 555-0140. To confirm what I heard: the patient is Eleanor Martinez, date of birth March 14, 1954, Medicare number 1EG4-TE5-MK72, order signed by Sarah Chen, MD, NPI 1457389026, on December 4, 2026. Thank you for your time, goodbye."
       ]
     ]
+  },
+  {
+    "name": "PCP office admits a template error and agrees to correct the order",
+    "why": "live run 2026-11-29: 'Dr. Chen will review and correct it' read as needs_human; escalated a routine correction",
+    "schema": "PcpCall",
+    "what": "what the PCP office said about the standard manual wheelchair order",
+    "expect": {
+      "needs_human": false,
+      "clinician_changed_item": false
+    },
+    "transcript": [
+      [
+        "them",
+        "*Picks up* Sunrise Family Medicine, this is Maria. How can I help you?"
+      ],
+      [
+        "agent",
+        "Hello Maria, this is an automated care-coordination assistant calling on behalf of Eleanor Martinez's care team. Please note this call is recorded. I'm calling about a signed wheelchair order for Dr. Sarah Chen. The order came back listing a lightweight wheelchair, HCPCS K0003, instead of the standard manual wheelchair, HCPCS K0001. Did Dr. Chen mean to order the lightweight wheelchair, or was this an error?"
+      ],
+      [
+        "them",
+        "*Pausing briefly* Let me be straight with you. That doesn't match what Dr. Chen intended. The order was sent from our EHR, and the template defaulted to the lightweight wheelchair, K0003. That was our error, and I'm sorry for the trouble it's caused.\n\nI'll have Dr. Chen review and correct the order, and we'll refax the corrected version to the supplier today. Can you confirm the best fax number to send it to?"
+      ],
+      [
+        "agent",
+        "Thank you, Maria, I appreciate you confirming that. Please ask Dr. Chen to correct the order to a standard manual wheelchair, HCPCS K0001, quantity 1. We are also faxing a corrected prefilled order to your office now. Could you give me a date by which the corrected signed order will be sent back?"
+      ],
+      [
+        "them",
+        "I can commit to today. I'll make sure Dr. Chen gets the correction to K0001, quantity 1, and the corrected signed order goes back to you by end of day. I'll confirm with you once it's faxed."
+      ],
+      [
+        "agent",
+        "Thank you, Maria. To confirm: the corrected order is for a standard manual wheelchair, HCPCS K0001, quantity 1, for Eleanor Martinez, date of birth March 14, 1954. You'll send the corrected signed order back by end of day today. If you have questions, the care coordination team can be reached at 312-555-0140, fax 312-555-0141. Thank you, goodbye."
+      ]
+    ]
   }
 ]

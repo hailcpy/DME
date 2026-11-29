@@ -1,0 +1,930 @@
+{
+  "patient": {
+    "name": "Eleanor Martinez",
+    "age": 72,
+    "phone": "(773) 555-0142",
+    "coverage": "Original Medicare Part B, no supplemental plan",
+    "zip": "60657",
+    "mbi": "1EG4-TE5-MK72",
+    "dob": "1954-03-14",
+    "best_time": "Mornings",
+    "address": "3150 North Sheffield Avenue, Apartment 2B",
+    "ok_to_text": false
+  },
+  "equipment": {
+    "description": "standard manual wheelchair",
+    "hcpcs": "K0001"
+  },
+  "pcp": {
+    "name": "Dr. Sarah Chen",
+    "practice": "Sunrise Family Medicine",
+    "phone": "(312) 555-0198",
+    "contact": "Maria",
+    "fax": "(312) 555-0199"
+  },
+  "status": "PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted",
+  "order": {
+    "status": "valid",
+    "pcp_calls": 3,
+    "corrections": 1,
+    "fields": {
+      "patient_name": "Eleanor Martinez",
+      "mbi": "1EG4-TE5-MK72",
+      "order_date": "12/04/2026",
+      "item_description": "Standard manual wheelchair",
+      "described_item": "K0001",
+      "hcpcs_code": "K0001",
+      "quantity": 1,
+      "practitioner_name": "Sarah Chen, MD",
+      "practitioner_npi": "1457389026",
+      "signature_present": true
+    },
+    "problems": []
+  },
+  "suppliers": {
+    "Halsted Home Health Supply": {
+      "status": "disqualified",
+      "reason": "not taking new Medicare patients, or won't accept assignment",
+      "attempts": 1,
+      "delivery_days": null,
+      "miles": 0.0,
+      "contact": "Dana"
+    },
+    "Lakeshore Home Medical Equipment": {
+      "status": "cancelled",
+      "reason": "said yes, then went silent before delivery",
+      "attempts": 2,
+      "delivery_days": 2,
+      "miles": 1.3,
+      "contact": "Rick Donnelly",
+      "accepted": true,
+      "will_bill": "K0001"
+    },
+    "Lincoln Park DME Services": {
+      "status": "disqualified",
+      "reason": "item not in stock",
+      "attempts": 1,
+      "delivery_days": null,
+      "miles": 1.3,
+      "followups": [
+        "Care team clinician to review whether the in-stock K0003 lightweight manual wheelchair is an appropriate substitute and follow up with Priya at Lincoln Park DME Services"
+      ],
+      "contact": "Priya"
+    },
+    "Northside CarePlus Equipment": {
+      "status": "disqualified",
+      "reason": "not taking new Medicare patients, or won't accept assignment",
+      "attempts": 1,
+      "delivery_days": 3,
+      "miles": 2.3,
+      "contact": "Tom"
+    },
+    "Belmont Medical Equipment": {
+      "status": "committed",
+      "reason": "booked: bills K0001, delivers 2026-12-15",
+      "attempts": 1,
+      "delivery_days": 3,
+      "miles": 2.6,
+      "contact": "Angela",
+      "accepted": true,
+      "will_bill": "K0001"
+    },
+    "Prairie State Medical Supply": {
+      "status": "qualified",
+      "reason": "delivers in 4 days",
+      "attempts": 1,
+      "delivery_days": 4,
+      "miles": 2.6,
+      "contact": "Luis Ramirez"
+    }
+  },
+  "ranked": [
+    [
+      "Halsted Home Health Supply",
+      0.0
+    ],
+    [
+      "Lakeshore Home Medical Equipment",
+      1.3
+    ],
+    [
+      "Lincoln Park DME Services",
+      1.3
+    ],
+    [
+      "Northside CarePlus Equipment",
+      2.3
+    ],
+    [
+      "Belmont Medical Equipment",
+      2.6
+    ],
+    [
+      "Prairie State Medical Supply",
+      2.6
+    ],
+    [
+      "Windy City Mobility & DME",
+      3.4
+    ],
+    [
+      "ChicagoLand Durable Medical",
+      5.3
+    ],
+    [
+      "South Loop Medical Supply",
+      5.3
+    ],
+    [
+      "Roosevelt Medical Supply Co",
+      6.3
+    ],
+    [
+      "Evanston Home Medical",
+      8.2
+    ],
+    [
+      "Midwest Mobility Solutions",
+      10.2
+    ]
+  ],
+  "commitment": {
+    "supplier": "Belmont Medical Equipment",
+    "status": "booked",
+    "delivery": "2026-12-15"
+  },
+  "human_tasks": [
+    "Eleanor Martinez: Care team to call Ms. Martinez in the morning about her dollar cost for the wheelchair before the supplier comes out",
+    "Eleanor Martinez: Care team to tell Ms. Martinez what she needs to do, if anything, before the supplier comes",
+    "Lakeshore Home Medical Equipment: Care team to confirm Lakeshore's main line / intake desk contact details (number not provided on call)"
+  ],
+  "timeline": [
+    "Mon Nov 30 09:00  [rule] case opened. Missing zip/MBI/DOB -> patient call first. Written order not submitted -> PCP call once the patient call is done (the office finds the chart by name and date of birth).",
+    "Mon Nov 30 09:00  [mock] patient didn't answer",
+    "Mon Nov 30 09:00  [rule] retry in 3h at a different time of day",
+    "Mon Nov 30 12:00  [AI  ] calling patient Eleanor Martinez",
+    "Mon Nov 30 12:36  [AI  ] extracted: {'followups_promised': ['Care team to call Ms. Martinez in the morning about her dollar cost for the wheelchair before the supplier comes out', 'Care team to tell Ms. Martinez what she needs to do, if anything, before the supplier comes'], 'needs_human': False, 'ok_to_text': False, 'street_address': '3150 North Sheffield Avenue, Apartment 2B', 'zip_code': '60657', 'mbi': '1EG4-TE5-MK72', 'date_of_birth': '1954-03-14', 'best_time_to_reach': 'Mornings', 'understands_cost_share': True}",
+    "Mon Nov 30 12:36  [rule] task for a person: Eleanor Martinez: Care team to call Ms. Martinez in the morning about her dollar cost for the wheelchair before the supplier comes out",
+    "Mon Nov 30 12:36  [rule] task for a person: Eleanor Martinez: Care team to tell Ms. Martinez what she needs to do, if anything, before the supplier comes",
+    "Mon Nov 30 12:36  [rule] 11 enrolled suppliers within 10 mi (first pass), closest first: Halsted Home Health Supply (0.0), Lakeshore Home Medical Equipment (1.3), Lincoln Park DME Services (1.3), Northside CarePlus Equipment (2.3), Belmont Medical Equipment (2.6), Prairie State Medical Supply (2.6) ...",
+    "Mon Nov 30 12:36  [AI  ] calling Halsted Home Health Supply",
+    "Mon Nov 30 12:56  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'serves_medicare': False, 'contact_name': 'Dana'}",
+    "Mon Nov 30 12:56  [rule] Halsted Home Health Supply: DISQUALIFIED, not taking new Medicare patients, or won't accept assignment",
+    "Mon Nov 30 12:56  [AI  ] calling PCP office (first)",
+    "Mon Nov 30 13:16  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'order_status': 'not_received', 'contact_name': 'Maria', 'fax_number': '(312) 555-0199', 'promised_within_days': 2}",
+    "Mon Nov 30 13:16  [mock] faxed prefilled order to (312) 555-0199 attn Maria",
+    "Mon Nov 30 13:16  [rule] commitment: signed order from Maria by Wed Dec 02 10:00; check then",
+    "Mon Nov 30 13:16  [mock] Lakeshore Home Medical Equipment: no answer",
+    "Mon Nov 30 13:16  [rule] callback in 2h; meanwhile move down the list",
+    "Mon Nov 30 13:18  [AI  ] calling Lincoln Park DME Services",
+    "Mon Nov 30 13:46  [AI  ] extracted: {'followups_promised': ['Care team clinician to review whether the in-stock K0003 lightweight manual wheelchair is an appropriate substitute and follow up with Priya at Lincoln Park DME Services'], 'needs_human': False, 'serves_medicare': True, 'item_in_stock': False, 'contact_name': 'Priya'}",
+    "Mon Nov 30 13:46  [rule] 1 follow-up(s) held until Lincoln Park DME Services is used",
+    "Mon Nov 30 13:46  [rule] Lincoln Park DME Services: DISQUALIFIED, item not in stock",
+    "Mon Nov 30 13:51  [AI  ] calling Northside CarePlus Equipment",
+    "Mon Nov 30 14:15  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'serves_medicare': False, 'item_in_stock': True, 'earliest_delivery_days': 3, 'contact_name': 'Tom'}",
+    "Mon Nov 30 14:15  [rule] Northside CarePlus Equipment: DISQUALIFIED, not taking new Medicare patients, or won't accept assignment",
+    "Mon Nov 30 14:20  [AI  ] calling Belmont Medical Equipment",
+    "Mon Nov 30 14:36  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'serves_medicare': True, 'item_in_stock': True, 'serves_patient_zip': True, 'earliest_delivery_days': 3, 'contact_name': 'Angela'}",
+    "Mon Nov 30 14:36  [rule] Belmont Medical Equipment: QUALIFIED, delivers in 3 days",
+    "Mon Nov 30 14:41  [AI  ] calling Prairie State Medical Supply",
+    "Mon Nov 30 15:01  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'serves_medicare': True, 'item_in_stock': True, 'serves_patient_zip': True, 'earliest_delivery_days': 4, 'contact_name': 'Luis Ramirez'}",
+    "Mon Nov 30 15:01  [rule] Prairie State Medical Supply: QUALIFIED, delivers in 4 days",
+    "Mon Nov 30 15:06  [rule] 2 suppliers lined up, 1 callback(s) pending (target 3: 1 primary + 2 warm backups): stop calling",
+    "Mon Nov 30 15:16  [AI  ] calling Lakeshore Home Medical Equipment",
+    "Mon Nov 30 15:36  [AI  ] extracted: {'followups_promised': [\"Care team to confirm Lakeshore's main line / intake desk contact details (number not provided on call)\"], 'needs_human': False, 'serves_medicare': True, 'item_in_stock': True, 'serves_patient_zip': True, 'earliest_delivery_days': 2, 'contact_name': 'Rick Donnelly'}",
+    "Mon Nov 30 15:36  [rule] 1 follow-up(s) held until Lakeshore Home Medical Equipment is used",
+    "Mon Nov 30 15:36  [rule] Lakeshore Home Medical Equipment: QUALIFIED, delivers in 2 days",
+    "Mon Nov 30 15:41  [rule] 3 suppliers lined up, 0 callback(s) pending (target 3: 1 primary + 2 warm backups): stop calling",
+    "Wed Dec 02 10:00  [rule] deadline passed, no signed order in the fax inbox -> chase",
+    "Wed Dec 02 10:00  [AI  ] calling PCP office (chase)",
+    "Wed Dec 02 10:16  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'order_status': 'not_received', 'contact_name': 'Maria', 'fax_number': '(312) 555-0199'}",
+    "Wed Dec 02 10:16  [mock] faxed prefilled order to (312) 555-0199 attn Maria",
+    "Wed Dec 02 10:16  [rule] commitment: signed order from Maria by Fri Dec 04 10:00; check then",
+    "Fri Dec 04 10:00  [mock] signed order arrived by fax",
+    "Fri Dec 04 10:00  [rule] order INVALID: [\"item is 'Lightweight wheelchair' (K0003), expected standard manual wheelchair (K0001)\", 'HCPCS is K0003, expected K0001 (standard manual wheelchair)']",
+    "Fri Dec 04 10:00  [AI  ] calling PCP office (correction)",
+    "Fri Dec 04 10:12  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'order_status': 'received_pending_signature', 'clinician_changed_item': False, 'contact_name': 'Maria'}",
+    "Fri Dec 04 10:12  [mock] faxed prefilled order to (312) 555-0199 attn Maria",
+    "Fri Dec 04 10:12  [rule] commitment: signed order from Maria by Tue Dec 08 10:00; check then",
+    "Tue Dec 08 10:00  [mock] signed order arrived by fax",
+    "Tue Dec 08 10:00  [rule] order VALID: all written-order elements present, standard manual wheelchair (HCPCS K0001), patient matches",
+    "Tue Dec 08 10:00  [rule] MATCH GATE passed: valid order + Lakeshore Home Medical Equipment (delivers in 2d, 1.3 mi)",
+    "Tue Dec 08 10:00  [mock] faxed signed order to Lakeshore Home Medical Equipment",
+    "Tue Dec 08 10:00  [AI  ] calling Lakeshore Home Medical Equipment (hand-off 1)",
+    "Tue Dec 08 10:24  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'referral_received': True, 'accepted': True, 'item_in_stock': True, 'accepts_medicare_assignment': True, 'will_bill_hcpcs': 'K0001', 'delivery_in_days': 2, 'contact_name': 'Rick'}",
+    "Tue Dec 08 10:24  [rule] task for a person: Lakeshore Home Medical Equipment: Care team to confirm Lakeshore's main line / intake desk contact details (number not provided on call)",
+    "Tue Dec 08 10:24  [rule] commitment: Lakeshore Home Medical Equipment took the referral, bills K0001, delivers by Thu Dec 10. Confirm the day before; check with patient after.",
+    "Tue Dec 08 10:24  [mock] no text consent -> phone update to patient: Your standard manual wheelchair from Lakeshore Home Medical Equipment is set to arrive by Thursday December 10. After you meet your yearly Medicare Part B deductible ($283 in 2026), Medicare pays 80% of the approved amount and you pay 20%. We only use a supplier that accepts Medicare assignment, so it can't charge you more than that, and it bills Medicare directly.",
+    "Wed Dec 09 10:00  [mock] Lakeshore Home Medical Equipment: no answer on delivery confirmation (attempt 1)",
+    "Wed Dec 09 13:00  [mock] Lakeshore Home Medical Equipment: no answer on delivery confirmation (attempt 2)",
+    "Wed Dec 09 16:00  [mock] Lakeshore Home Medical Equipment: no answer on delivery confirmation (attempt 3)",
+    "Wed Dec 09 16:00  [mock] faxed written cancellation of the referral to Lakeshore Home Medical Equipment",
+    "Wed Dec 09 16:00  [rule] Lakeshore Home Medical Equipment said yes, then went silent before delivery -> referral cancelled; failing over to the next warm backup",
+    "Wed Dec 09 16:00  [mock] no text consent -> phone update to patient: Update: your supplier is now Belmont Medical Equipment. If Lakeshore Home Medical Equipment comes, please don't accept it. New date coming soon.",
+    "Wed Dec 09 16:00  [rule] MATCH GATE passed: valid order + Belmont Medical Equipment (delivers in 3d, 2.6 mi)",
+    "Wed Dec 09 16:00  [mock] faxed signed order to Belmont Medical Equipment",
+    "Wed Dec 09 16:00  [AI  ] calling Belmont Medical Equipment (hand-off 1)",
+    "Wed Dec 09 16:24  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'referral_received': True, 'accepted': True, 'item_in_stock': True, 'accepts_medicare_assignment': True, 'delivery_in_days': 3, 'contact_name': 'Angela'}",
+    "Wed Dec 09 16:24  [rule] Belmont Medical Equipment: not confirmed: billing code -> no delivery promise yet, no patient text; call back Thu 09:00 if they haven't",
+    "Thu Dec 10 09:00  [AI  ] calling Belmont Medical Equipment (hand-off 2)",
+    "Thu Dec 10 09:20  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'referral_received': True, 'accepted': True, 'item_in_stock': True, 'accepts_medicare_assignment': True, 'will_bill_hcpcs': 'K0001', 'contact_name': 'Angela'}",
+    "Thu Dec 10 09:20  [rule] Belmont Medical Equipment: not confirmed: delivery date -> no delivery promise yet, no patient text; call back Thu 12:20 if they haven't",
+    "Thu Dec 10 12:20  [AI  ] calling Belmont Medical Equipment (hand-off 3)",
+    "Thu Dec 10 12:32  [AI  ] extracted: {'followups_promised': [], 'needs_human': False, 'referral_received': True, 'accepted': True, 'item_in_stock': True, 'accepts_medicare_assignment': True, 'will_bill_hcpcs': 'K0001', 'delivery_in_days': 3, 'contact_name': 'Angela'}",
+    "Thu Dec 10 12:32  [rule] commitment: Belmont Medical Equipment took the referral, bills K0001, delivers by Tue Dec 15. Confirm the day before; check with patient after.",
+    "Thu Dec 10 12:32  [mock] no text consent -> phone update to patient: Your standard manual wheelchair from Belmont Medical Equipment is set to arrive by Tuesday December 15. After you meet your yearly Medicare Part B deductible ($283 in 2026), Medicare pays 80% of the approved amount and you pay 20%. We only use a supplier that accepts Medicare assignment, so it can't charge you more than that, and it bills Medicare directly.",
+    "Mon Dec 14 10:00  [mock] Belmont Medical Equipment confirmed tomorrow's delivery",
+    "Tue Dec 15 18:00  [mock] asked patient by call: did your standard manual wheelchair arrive? -> no reply",
+    "Tue Dec 15 18:00  [rule] no reply -> not counted as delivered; ask again Wed 10:00",
+    "Wed Dec 16 10:00  [mock] asked patient by call: did your standard manual wheelchair arrive? -> Yes it came, a regular wheelchair. Thank you dear!",
+    "Wed Dec 16 10:00  [rule] DELIVERED by Belmont Medical Equipment, confirmed by the patient. Order item K0001 (printed code K0001) matches what the supplier bills (K0001). The claim is the supplier's; it rests on their proof of delivery, which we don't see",
+    "Wed Dec 16 10:00  [mock] requested a proof-of-delivery copy from Belmont Medical Equipment for the case file",
+    "Wed Dec 16 10:00  [mock] no text consent -> phone update to patient: Your standard manual wheelchair was delivered. Reply HELP anytime. After you meet your yearly Medicare Part B deductible ($283 in 2026), Medicare pays 80% of the approved amount and you pay 20%. We only use a supplier that accepts Medicare assignment, so it can't charge you more than that, and it bills Medicare directly."
+  ],
+  "transcripts": [
+    {
+      "at": "2026-11-30 12:00:00",
+      "with": "patient Eleanor Martinez",
+      "lines": [
+        [
+          "them",
+          "Hello? This is Eleanor Martinez."
+        ],
+        [
+          "agent",
+          "Hello Ms. Martinez, thank you for picking up. This is an automated care-coordination assistant calling on behalf of your care team, and this call is being recorded. Am I speaking with Eleanor Martinez, date of birth on file as requested?"
+        ],
+        [
+          "them",
+          "Yes, this is Eleanor Martinez. My birthday is March 14, 1954."
+        ],
+        [
+          "agent",
+          "Thank you, Ms. Martinez. I have that date of birth noted. Next, could you please tell me your delivery street address, including apartment number if you have one?"
+        ],
+        [
+          "them",
+          "It's 3150 North Sheffield Avenue, Apartment 2B. That's in Chicago, Lakeview, zip code 60657."
+        ],
+        [
+          "agent",
+          "Thank you, Ms. Martinez. I have 3150 North Sheffield Avenue, Apartment 2B, Chicago, zip code 60657. Next, could you please read me your Medicare number, the MBI, which is on your red, white and blue Medicare card?"
+        ],
+        [
+          "them",
+          "Yes, it's 1EG4-TE5-MK72. I have the card right here."
+        ],
+        [
+          "agent",
+          "Thank you, Ms. Martinez. I have your Medicare number as 1EG4-TE5-MK72. Next, what is the best time of day to reach you at this number?"
+        ],
+        [
+          "them",
+          "Mornings are best for me."
+        ],
+        [
+          "agent",
+          "Thank you, Ms. Martinez. I have mornings noted as the best time to reach you. Next, we're getting Dr. Sarah Chen's signed order for your standard manual wheelchair, and we're lining up a Medicare supplier that delivers to you. May I send updates by text to this number?"
+        ],
+        [
+          "them",
+          "I'm not sure about texts. I'm not very good with my phone, and I worry about cost. Can someone call me in the morning instead? And if the chair is covered, I do want it soon. Please call me about the cost first."
+        ],
+        [
+          "agent",
+          "Understood, Ms. Martinez. I've noted that you'd prefer phone calls in the morning instead of texts, and that you want the wheelchair soon. Now I'll explain the cost. After you meet your yearly Medicare Part B deductible ($283 in 2026), Medicare pays 80% of the approved amount and you pay 20%. We only use a supplier that accepts Medicare assignment, so it can't charge you more than that, and it bills Medicare directly. Does that make sense to you?"
+        ],
+        [
+          "them",
+          "Yes, I think I understand that part. So I pay the deductible first, and then I pay 20% and Medicare pays the rest?\n\nCan you tell me how much the chair would cost me in dollars? I don't want any surprises. And do I need to do anything before the supplier comes, or will they take care of it?"
+        ],
+        [
+          "agent",
+          "Yes, that's right, Ms. Martinez. I'm not able to give a dollar total, but the care team will follow up with you about cost and what to expect before the supplier comes. Please know that the supplier bills Medicare directly. We'll send your order to a Medicare supplier next. Is that OK, or would you like to talk with someone on your care team first?"
+        ],
+        [
+          "them",
+          "Yes, that's OK. Please send the order. But I'd like someone from my care team to call me in the morning about the cost before the supplier comes out. I don't want any surprises."
+        ],
+        [
+          "agent",
+          "Thank you, Ms. Martinez. I've noted that your care team will call you in the morning about cost before the supplier comes out, and that we'll send your order to a Medicare supplier now. Let me read back what I have: your name is Eleanor Martinez, date of birth March 14, 1954, address 3150 North Sheffield Avenue, Apartment 2B, Chicago, zip code 60657, Medicare number 1EG4-TE5-MK72, best time mornings, and no text updates, just phone calls. Is all of that correct?"
+        ],
+        [
+          "them",
+          "Yes, that's all correct. Thank you."
+        ],
+        [
+          "agent",
+          "Thank you, Ms. Martinez. If anything is wrong, or you have questions before someone calls, you can reach your care coordination team at (312) 555-0140. Have a good morning, and goodbye."
+        ]
+      ],
+      "max_turns": 12
+    },
+    {
+      "at": "2026-11-30 12:36:00",
+      "with": "Halsted Home Health Supply",
+      "lines": [
+        [
+          "them",
+          "Halsted Home Health Supply, this is Dana. How can I help you today?"
+        ],
+        [
+          "agent",
+          "Hello Dana, this is an automated care-coordination assistant calling on behalf of a patient's care team. This call is recorded, and I'm asking for your consent to continue recording. Do you agree to be recorded?"
+        ],
+        [
+          "them",
+          "Yes, I agree to the recording. Go ahead and tell me how I can help with your patient's care coordination."
+        ],
+        [
+          "agent",
+          "Thank you, Dana. We're looking for a supplier for a Medicare patient who needs a standard manual wheelchair, HCPCS code K0001, quantity one. First, are you currently taking new Original Medicare patients?"
+        ],
+        [
+          "them",
+          "No, I'm sorry, we're not accepting new Medicare patients right now. We're at capacity until next quarter. We're still enrolled with Medicare, so once we reopen, we'd be glad to help. In the meantime, I'd be happy to suggest a few other suppliers in the area, or take down the patient's information so we can reach out when we reopen."
+        ],
+        [
+          "agent",
+          "Thank you, Dana, I appreciate you telling us that. Since you aren't accepting new Medicare patients right now, we'll note that you're at capacity until next quarter. Could I get your name for our records, and a callback number for the care team to reach you if anything changes? Our care team's number is (312) 555-0140."
+        ],
+        [
+          "them",
+          "Sure, my name is Dana, and I'm with Halsted Home Health Supply. For a callback number, I'd suggest the main line for our office, since I can't give out my direct line. Is there a particular time you'd like someone to follow up? I can also note the patient's details so the team can reach out when we reopen next quarter."
+        ],
+        [
+          "agent",
+          "Thank you, Dana, I have your name and the office main line. We don't need a follow-up time, and we won't be sharing the patient's details today. Could you please confirm the main line number for Halsted Home Health Supply so I can read it back? Thank you for your help."
+        ],
+        [
+          "them",
+          "I don't have the main line number in front of me, so I'd rather not guess and give you the wrong one. You can find it on Halsted Home Health Supply's website or on any of our printed materials. Thanks for calling, and have a good day."
+        ],
+        [
+          "agent",
+          "Thank you, Dana, that's understood. Before we go, let me read back what I have: you're Dana with Halsted Home Health Supply, and you're at capacity and not accepting new Original Medicare patients until next quarter. You're still enrolled with Medicare. Thank you for your time, and have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-11-30 12:56:00",
+      "with": "PCP office (first)",
+      "lines": [
+        [
+          "them",
+          "*Picks up the phone.*\n\nSunrise Family Medicine, this is Maria, Dr. Chen's medical assistant. How can I help you today?"
+        ],
+        [
+          "agent",
+          "Hello, this is an automated care-coordination assistant calling on behalf of the care team for patient Eleanor Martinez. Please note this call is recorded. Am I speaking with Maria, and may I continue with the call while it is being recorded?"
+        ],
+        [
+          "them",
+          "Yes, this is Maria. You may continue. Please go ahead with your question about Eleanor Martinez."
+        ],
+        [
+          "agent",
+          "Thank you, Maria. We're calling about a standard manual wheelchair, HCPCS code K0001, quantity one, for Eleanor Martinez, date of birth March 14, 1954. Dr. Chen saw her for a visit three days ago, and a verbal order is noted in the chart, but we have not received a written Standard Written Order yet. Do you have a record of a wheelchair order request being received?"
+        ],
+        [
+          "them",
+          "Let me check. I don't have a wheelchair order request on file for Eleanor Martinez. The verbal note from Dr. Chen's visit is in the chart, but nothing has come through to me yet.\n\nPlease fax a prefilled order to (312) 555-0199, attention Maria. Include the HCPCS code K0001, quantity one, and the patient's date of birth, March 14, 1954. Dr. Chen signs orders within 2 business days of receiving them."
+        ],
+        [
+          "agent",
+          "Thank you, Maria. I'll note that we will fax a prefilled order to (312) 555-0199, attention Maria, with HCPCS K0001, quantity one, and date of birth March 14, 1954. Please confirm: is Dr. Chen's fax number the same as this one, or should we send it to her directly? Also, who handles DME orders in your office?"
+        ],
+        [
+          "them",
+          "The fax at (312) 555-0199 is the right number for orders, so please send it there, attention Maria. Don't send it to Dr. Chen directly. I handle DME orders in this office and route them to her for signature."
+        ],
+        [
+          "agent",
+          "Thank you, Maria. I have that correct: we will fax the prefilled Standard Written Order for HCPCS K0001, quantity one, for Eleanor Martinez, date of birth March 14, 1954, to (312) 555-0199, attention Maria, and we will not send it directly to Dr. Chen. Could you confirm when Dr. Chen is expected to sign it? For any follow-up, the care coordination team can be reached at (312) 555-0140, fax (312) 555-0141."
+        ],
+        [
+          "them",
+          "Yes, that's correct. Once the prefilled order arrives at (312) 555-0199, attention Maria, I'll route it to Dr. Chen. She signs orders within 2 business days of receiving them.\n\nThank you for the follow-up number. I have (312) 555-0140 and fax (312) 555-0141 noted. Is there anything else I can help with?"
+        ],
+        [
+          "agent",
+          "Thank you, Maria. To confirm, we will fax the prefilled order for HCPCS K0001, quantity one, for Eleanor Martinez, date of birth March 14, 1954, to (312) 555-0199, attention Maria, and Dr. Chen's signature is expected within 2 business days of receipt. Our care coordination team's phone is (312) 555-0140 and fax is (312) 555-0141. Thank you for your help, and have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-11-30 13:18:00",
+      "with": "Lincoln Park DME Services",
+      "lines": [
+        [
+          "them",
+          "Thank you for calling Lincoln Park DME Services, this is Priya. How can I help you today?"
+        ],
+        [
+          "agent",
+          "Hi Priya, this is an automated care-coordination assistant calling on behalf of a patient's care team. This call is recorded, so please let me know if you do not consent to recording. I'm calling to check whether Lincoln Park DME Services can serve a patient. May I ask whether you're currently taking new Original Medicare patients?"
+        ],
+        [
+          "them",
+          "Yes, we're taking new Original Medicare patients. We accept assignment, so Medicare's approved amount is what we bill. Happy to help with the patient's equipment needs. What item is the patient looking for?"
+        ],
+        [
+          "agent",
+          "Thank you, Priya, that's helpful. The patient is looking for a standard manual wheelchair, HCPCS code K0001, quantity one. Do you have that in stock right now?"
+        ],
+        [
+          "them",
+          "Thanks for asking. We're out of standard manual wheelchairs, K0001, right now. The backorder is about three weeks. We do have lightweight manual wheelchairs, K0003, in stock, if that could work for the patient. Would you like me to go over those, or take down the patient's information so we can get the order started?"
+        ],
+        [
+          "agent",
+          "Thank you, Priya, that's helpful to know. I can't make clinical decisions about the wheelchair type, so I'll pass the K0003 option along to the care team, and a clinician will follow up on whether it's appropriate. Please don't take patient details yet. Could you tell me whether you can deliver to zip code 60657?"
+        ],
+        [
+          "them",
+          "I don't have delivery zone information on hand for that zip code, so I can't confirm it right now. Our office can check and call back. Would you like to leave a callback number for the care team?"
+        ],
+        [
+          "agent",
+          "Yes, please. The care team's callback number is (312) 555-0140, and their fax is (312) 555-0141. Could you also tell me your name and the best time for your office to call back?"
+        ],
+        [
+          "them",
+          "Sure. I'm Priya, at Lincoln Park DME Services. I'll note the care team's callback number as (312) 555-0140 and the fax as (312) 555-0141. For the best callback time, our office is open Monday through Friday, 8 to 5. I'm not able to confirm our exact call-back window from here, so I'd suggest the care team also ask for the intake desk when they call. Is there anything else I can note for the zip code 60657 question?"
+        ],
+        [
+          "agent",
+          "Thank you, Priya. Could you tell me the earliest delivery time you could offer once a signed order is in hand, and confirm the name of the rep I'm speaking with? Please also note that the delivery question for zip code 60657 still needs a follow-up from your office."
+        ],
+        [
+          "them",
+          "I'm Priya, and I'm the one taking this call. I don't have a delivery time window I can quote for you, so I can't give an earliest time. Once a signed order is in hand, the intake desk can confirm scheduling. I'll note that the zip code 60657 delivery question still needs follow-up from our office, and that the care team asked for a callback at (312) 555-0140."
+        ],
+        [
+          "agent",
+          "Thank you, Priya. Let me read back what I have: your name is Priya at Lincoln Park DME Services, you're taking new Original Medicare patients and accept assignment, standard manual wheelchair K0001 is backordered about three weeks, K0003 lightweight manual is in stock, zip 60657 delivery needs follow-up, and the care team callback is (312) 555-0140 with fax (312) 555-0141. Is all of that correct?"
+        ],
+        [
+          "them",
+          "Yes, that's all correct. One small correction: I said our office hours are Monday through Friday, 8 to 5, but I'm not certain of those exact hours, so the intake desk can confirm the callback window. Anything else I can note for you?"
+        ],
+        [
+          "agent",
+          "Thank you, Priya, I'll note that the office hours are unconfirmed and the intake desk can confirm the callback window. That's everything I need, so thank you for your time. Have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-11-30 13:51:00",
+      "with": "Northside CarePlus Equipment",
+      "lines": [
+        [
+          "them",
+          "Northside CarePlus Equipment, this is Tom. How can I help you today?"
+        ],
+        [
+          "agent",
+          "Hello Tom, this is an automated care-coordination assistant calling on behalf of a patient's care team. This call is recorded, so please let me know if you do not consent to recording. We're checking whether Northside CarePlus Equipment can serve a patient. Are you currently taking new Original Medicare patients?"
+        ],
+        [
+          "them",
+          "Thanks for calling. Yes, we take new Original Medicare patients. I'm Tom, and I can help with what you need. What equipment is the patient looking for?"
+        ],
+        [
+          "agent",
+          "Thank you, Tom. The patient needs a standard manual wheelchair, HCPCS code K0001, quantity one. Do you have that item in stock?"
+        ],
+        [
+          "them",
+          "Yes, we have a K0001 standard manual wheelchair in stock, quantity one. We can deliver within 3 days. Do you need me to note anything else for the patient's order?"
+        ],
+        [
+          "agent",
+          "Thank you, Tom. Could you confirm whether you can deliver to zip code 60657, and whether you accept Medicare assignment?"
+        ],
+        [
+          "them",
+          "Let me take those one at a time. For zip code 60657, I'd need to check our delivery area before I can confirm it, so I can call you back or have someone confirm. As for Medicare assignment, we don't accept it. We're a non-participating supplier, so the patient would pay us up front and then get reimbursed by Medicare. Would you like me to check the zip code now?"
+        ],
+        [
+          "agent",
+          "Thank you, Tom. Yes, please check the zip code 60657 delivery area now if you can. Also, when a signed order is ready, what is the earliest delivery date you could offer?"
+        ],
+        [
+          "them",
+          "I don't have the delivery area map in front of me, so I can't confirm 60657 right now. I'd rather not guess. I can have our delivery coordinator confirm it and call you back. As for timing, once we have a signed order, the earliest we can deliver is three days from that point. Can I get a callback number and the best time to reach you?"
+        ],
+        [
+          "agent",
+          "Thank you, Tom. Please have your delivery coordinator call the patient's care coordination team at (312) 555-0140, or fax (312) 555-0141. Let me read back what I heard: K0001 standard manual wheelchair, quantity one, in stock, deliverable within three days of a signed order. Zip 60657 delivery is pending confirmation, and you are non-participating and do not accept assignment. Is that correct?"
+        ],
+        [
+          "them",
+          "Yes, that's correct. One correction on my end: I said three days from a signed order, and that's our standard timing, so you have it right. The delivery coordinator will call (312) 555-0140 or fax (312) 555-0141 once the 60657 zip code is confirmed. Is there anything else you need from me?"
+        ],
+        [
+          "agent",
+          "Thank you, Tom. That's everything we need, and I appreciate your help today. Have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-11-30 14:20:00",
+      "with": "Belmont Medical Equipment",
+      "lines": [
+        [
+          "them",
+          "Belmont Medical Equipment, this is Angela. How can I help you today?"
+        ],
+        [
+          "agent",
+          "Hello Angela, this is an automated care-coordination assistant calling on behalf of a patient's care team. This call is recorded, and I'd like to confirm you consent to the recording. I'm calling to check whether Belmont Medical Equipment can serve a patient who needs a standard manual wheelchair, HCPCS code K0001. Are you taking new Original Medicare patients?"
+        ],
+        [
+          "them",
+          "Yes, I can confirm that. I'm Angela, and I'm happy to go on the recording. We're taking new Original Medicare patients, we accept assignment, and we have standard manual wheelchairs, K0001, in stock.\n\nWe deliver across Chicago. Once we have a signed order from the physician, we can usually get the wheelchair delivered within three business days, and I can book a delivery date with you on this call.\n\nDo you have the patient's name and Medicare number handy? Or would you like me to walk through what we'll need from the doctor's office first?"
+        ],
+        [
+          "agent",
+          "Thank you, Angela, that's very helpful. I don't need the patient's name or Medicare number on this call. Could you confirm that your delivery covers zip code 60657, and could I get your full name for our records?"
+        ],
+        [
+          "them",
+          "Yes, 60657 is within our Chicago delivery area. My full name is Angela, and I'm the phone rep at Belmont Medical Equipment. If you need a name for your records beyond first name, I can give you the store's main line so you can confirm it through our office, but I don't have a last name to share on this call."
+        ],
+        [
+          "agent",
+          "Thank you, Angela. Thank you for confirming that 60657 is in your delivery area. I'll note your first name and the main line you mentioned. Before we finish, let me read back what I've recorded: you're accepting new Original Medicare patients, you accept assignment, you have K0001 standard manual wheelchairs in stock, you deliver to 60657, and delivery can happen within three business days of a signed order. Is that all correct?"
+        ],
+        [
+          "them",
+          "Yes, that's all correct. One correction: I didn't actually give you a main line number yet, so I can't confirm one. If you need a callback number for your records, let me know and I'll get you the store's main line. Once you have a signed order from the physician, call us back and we can book a delivery date."
+        ],
+        [
+          "agent",
+          "Thank you for the correction, Angela. I'll note that no main line was given. We don't need one right now. For our records, our care coordination team can be reached at (312) 555-0140, with fax at (312) 555-0141. We'll call back once the physician's signed order is in place. Thank you for your time, and have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-11-30 14:41:00",
+      "with": "Prairie State Medical Supply",
+      "lines": [
+        [
+          "them",
+          "\"Good morning, Prairie State Medical Supply, this is Luis. How can I help you today?\""
+        ],
+        [
+          "agent",
+          "Good morning, Luis. This is an automated care-coordination assistant calling on behalf of a patient's care team. This call is recorded, and I'm calling to check whether Prairie State Medical Supply can serve a patient. Do you consent to continue the call while it is recorded?"
+        ],
+        [
+          "them",
+          "\"Yes, I consent to the call being recorded. How can I help with the patient?\""
+        ],
+        [
+          "agent",
+          "Thank you, Luis. The patient is a 72-year-old on Original Medicare Part B, and needs a standard manual wheelchair, HCPCS code K0001, quantity one. First, are you currently taking new Original Medicare patients?"
+        ],
+        [
+          "them",
+          "\"Yes, we're taking new Original Medicare patients. We accept assignment, and we have standard manual wheelchairs, K0001, in stock. Do you have the patient's name and date of birth so I can start the intake?\""
+        ],
+        [
+          "agent",
+          "Thank you, Luis, that's helpful. I'm not able to share the patient's name or date of birth on this call, and the care team can provide that information during intake. Could you confirm that you deliver to zip code 60657, and what the earliest delivery time would be once a signed order is received?"
+        ],
+        [
+          "them",
+          "\"Yes, we deliver to 60657 on the North Side of Chicago. Once we have the signed order, we can deliver within 4 business days, and if you send it over, I can book the delivery date right on this call. The care team can give us the patient's details during intake, so you don't need to share them now.\""
+        ],
+        [
+          "agent",
+          "Thank you, Luis. So I have that correct: you are taking new Original Medicare patients, you accept assignment, you have K0001 standard manual wheelchairs in stock, you deliver to zip 60657, and delivery can happen within 4 business days after receiving the signed order. The PCP's signed order is still in progress. The care team can be reached at (312) 555-0140, or by fax at (312) 555-0141. May I have your last name and the best callback number for the person handling intake?"
+        ],
+        [
+          "them",
+          "\"That's all correct. My last name is Ramirez, and you can reach our intake desk at (312) 555-0200. Once the signed order comes in, we'll confirm the delivery date with the care team.\""
+        ],
+        [
+          "agent",
+          "Thank you, Luis Ramirez. I have your intake desk at (312) 555-0200, and I'll make sure the care team has it. The care team will send the signed order to fax (312) 555-0141 once it is ready, and you can confirm the delivery date with them at (312) 555-0140. Thank you for your time, and have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-11-30 15:16:00",
+      "with": "Lakeshore Home Medical Equipment",
+      "lines": [
+        [
+          "them",
+          "\"Thanks for calling Lakeshore Home Medical Equipment, this is Rick. How can I help you today?\""
+        ],
+        [
+          "agent",
+          "Hello Rick, this is an automated care-coordination assistant calling on behalf of a patient's care team. Please note this call is recorded. Do I have your consent to continue recording?"
+        ],
+        [
+          "them",
+          "\"Yes, that's fine, you have my consent. This is Rick at Lakeshore Home Medical Equipment. How can I help?\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick. We are looking for a supplier for a standard manual wheelchair, HCPCS code K0001, quantity one. First, are you currently taking new Original Medicare patients?"
+        ],
+        [
+          "them",
+          "\"Yes, we're taking new Original Medicare patients. We accept assignment, and we have standard manual wheelchairs, K0001, in stock. Who's the patient, and what's the best way to get started?\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick, that's helpful. I can't share the patient's name on this call, but the care team will follow up with you directly. Could you confirm you can deliver to zip code 60657, and what is the earliest delivery you could make once a signed order is received?"
+        ],
+        [
+          "them",
+          "\"Yes, we deliver to 60657 on the North Side of Chicago. Once we have the signed order, we can deliver within 2 business days. If you send the order over, I can book a specific delivery date for you on this call.\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick. To confirm what I heard: you are taking new Original Medicare patients, you accept assignment, you have K0001 standard manual wheelchairs in stock, you deliver to zip 60657, and delivery can happen within 2 business days of receiving a signed order. The signed order is still in progress, so please don't book a delivery date yet. Our care coordination team will follow up. Their phone is (312) 555-0140 and fax is (312) 555-0141. May I have your last name for our records?"
+        ],
+        [
+          "them",
+          "\"That's all correct. Please don't book a date until the signed order comes in. My last name is Rick... actually, it's Rick Donnelly, D-O-N-N-E-L-L-Y. You can reach our intake desk at the main line, and I'll make sure the note on this call goes to the team.\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick Donnelly, D-O-N-N-E-L-L-Y. I have noted that, and I will confirm the main line and intake desk details with the care team. Thank you for your time today, and have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-12-02 10:00:00",
+      "with": "PCP office (chase)",
+      "lines": [
+        [
+          "them",
+          "\"Sunrise Family Medicine, this is Maria. How can I help you?\""
+        ],
+        [
+          "agent",
+          "Hello Maria, this is an automated care-coordination assistant calling on behalf of a patient's care team. Please note this call is recorded. We faxed a prefilled order for Eleanor Martinez's wheelchair order to this office and we're checking whether it was received. Do you have it?"
+        ],
+        [
+          "them",
+          "\"Let me check on that for you. I don't see a fax for Eleanor Martinez's wheelchair order in my queue right now. It may have gone to the general fax queue. Can you confirm the number you sent it to? I have (312) 555-0199 on our end. If you resend or I locate it, I'll make sure the provider gets it to sign by tomorrow.\""
+        ],
+        [
+          "agent",
+          "Thank you, Maria. Yes, the number we sent it to is (312) 555-0199, which matches what you have. We are resending the prefilled order now, and we'd appreciate a firm date for the signed order and your name for our records."
+        ],
+        [
+          "them",
+          "\"Thank you. The number matches our records. My name is Maria, at Sunrise Family Medicine. I can't promise the provider's signature time until I see the form, but I'll flag it as urgent and aim to have it signed and faxed back by tomorrow. If it isn't on our side by the end of the day, please call us back so we can track it down.\""
+        ],
+        [
+          "agent",
+          "Thank you, Maria. Let me read back what I have: the prefilled order for Eleanor Martinez, date of birth March 14, 1954, is being resent now to fax number (312) 555-0199, and you'll aim to have it signed and faxed back by tomorrow. Your name is Maria at Sunrise Family Medicine. If it isn't received by end of day, our care coordination team will call back at (312) 555-0140, or fax (312) 555-0141. Is everything correct?"
+        ],
+        [
+          "them",
+          "\"Yes, that's correct. One correction on the follow-up: I'd like to confirm the callback number is the one you mean, (312) 555-0140. Also, I want to be clear that I'm aiming for tomorrow, not promising it. I'll mark it urgent for the provider. Thank you for calling.\""
+        ],
+        [
+          "agent",
+          "Yes, the callback number is (312) 555-0140, and you're aiming for tomorrow, not promising it, and you'll mark it urgent for the provider. Thank you, Maria. Goodbye."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-12-04 10:00:00",
+      "with": "PCP office (correction)",
+      "lines": [
+        [
+          "them",
+          "\"Hi, this is Maria at Sunrise Family Medicine. How can I help you?\""
+        ],
+        [
+          "agent",
+          "Hello Maria, this is an automated care-coordination assistant calling on behalf of Eleanor Martinez's care team. Please note this call is recorded. Is this line recorded with your consent? I'm calling about a signed order for Eleanor's equipment. The order came back listing a lightweight wheelchair, HCPCS K0003, instead of the standard manual wheelchair, HCPCS K0001. Did Dr. Sarah Chen intend to order the lightweight wheelchair, or was this an error?"
+        ],
+        [
+          "them",
+          "\"Hi, I'm Maria, and I'm happy to help. I can't confirm the recording consent on my end, so I'll leave that to you. As for the order, I'm sorry about this. Our EHR template defaulted to the lightweight wheelchair, so it doesn't reflect what Dr. Chen intended. I'll have Dr. Chen correct it and we'll refax the corrected order today. Can I get a callback number to confirm once it's sent?\""
+        ],
+        [
+          "agent",
+          "Thank you, Maria. So we're clear, this was an error and Dr. Chen intended the standard manual wheelchair, HCPCS K0001, quantity 1. Please have Dr. Chen sign a corrected order for that item. We are also faxing a corrected prefilled order to you now. Can you give me a date by which the corrected signed order will be sent back? For callbacks, the care coordination team can be reached at 312-555-0140, and fax is 312-555-0141."
+        ],
+        [
+          "them",
+          "\"Yes, I can confirm this was an error, and Dr. Chen intended the standard manual wheelchair, HCPCS K0001, quantity one. I'll make sure she signs a corrected order for that item. I'm not able to commit to an exact time for her signature, but I'll push for it to go out today and will let you know if it's going to be later. I have your callback at 312-555-0140 and fax at 312-555-0141. Is there anything else you need from me?\""
+        ],
+        [
+          "agent",
+          "Thank you, Maria. To confirm: this was an error, Dr. Sarah Chen intended the standard manual wheelchair, HCPCS K0001, quantity 1, and a corrected signed order will go out today if possible. Our callback is 312-555-0140 and fax is 312-555-0141. Please let us know if the signature will be later than today. Thank you, goodbye."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-12-08 10:00:00",
+      "with": "Lakeshore Home Medical Equipment (hand-off 1)",
+      "lines": [
+        [
+          "them",
+          "\"Lakeshore Home Medical, this is Rick. How can I help you today?\""
+        ],
+        [
+          "agent",
+          "Hello Rick, this is an automated care-coordination assistant calling on behalf of a patient's care team. Please note this call is recorded. Am I speaking with someone who can help with a wheelchair order for Eleanor Martinez? We faxed a signed order a few minutes ago, and I'd like to confirm you received it."
+        ],
+        [
+          "them",
+          "\"Hi, this is Rick at Lakeshore Home Medical. Yes, I can help with that. I have the signed order for Eleanor Martinez right here in front of me, it came through by fax a few minutes ago. Can you confirm the best phone number for her and her Medicare number so we can get the order processed?\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick, that's great. Her phone number is (773) 555-0142, and she is best reached in the mornings. Her Medicare number is MBI 1EG4-TE5-MK72. Her date of birth is March 14, 1954, and the delivery address is 3150 North Sheffield Avenue, Apartment 2B, Chicago, 60657. Can you confirm you have the order for a standard manual wheelchair, HCPCS code K0001, quantity one?"
+        ],
+        [
+          "them",
+          "\"Let me check the order against what I have in front of me. Yes, the signed order is for a standard manual wheelchair, HCPCS K0001, quantity one. I'm noting her number, (773) 555-0142, morning best, and the address, 3150 North Sheffield Avenue, Apartment 2B, Chicago, 60657. Before I book a delivery date, I need to verify her Medicare coverage and confirm the order is complete, so I'll get back to you on the delivery date shortly.\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick, that's helpful. Before you call back, I need firm answers on a few points: will Lakeshore accept the referral for Ms. Martinez, do you have a standard manual wheelchair K0001 in stock, and will you accept assignment and bill Original Medicare Part B under K0001? If you can, please also give me the earliest weekday delivery date you can offer, or a firm window in business days. We're happy to book a Morning delivery window."
+        ],
+        [
+          "them",
+          "\"Yes, we'll accept the referral for Ms. Martinez. We have standard manual wheelchairs, K0001, in stock. We accept assignment and bill Original Medicare Part B for K0001. Since I have the signed order in front of me, I can book delivery within 2 business days, and I can offer a morning window. Let me pull up the calendar and get you a specific date and window.\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick, that's very helpful. To confirm, you will accept the referral, have K0001 in stock, and accept assignment billing Original Medicare Part B under K0001. Please take the earliest weekday delivery date you can offer with a Mornings window, and tell me the exact date. If you can only commit to a window, please give me the number of business days."
+        ],
+        [
+          "them",
+          "\"Yes, confirmed: we accept the referral, K0001 is in stock, and we accept assignment and bill Original Medicare Part B. Since the signed order is in hand, I can book delivery within 2 business days, morning window. Let me check the calendar for the earliest open morning slot and I'll give you the exact date. Give me just a moment.\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick. Please take your time. When you have the calendar, I'd like the exact delivery date for the earliest weekday morning slot. If you can only commit to a window, please tell me the number of business days."
+        ],
+        [
+          "them",
+          "\"I don't have a live calendar in front of me right now, so I can't give you an exact date on this call without guessing. What I can commit to is delivery within 2 business days of receiving the signed order, in a morning window. The order arrived by fax a few minutes ago, so that puts delivery no later than two business days from today. Once I've confirmed the exact date in our scheduling system, someone from our office will call Ms. Martinez at (773) 555-0142 in the morning to confirm the appointment. Is there anything else you need from me for the order?\""
+        ],
+        [
+          "agent",
+          "Thank you, Rick. So I have it right: Lakeshore will accept the referral for Eleanor Martinez, K0001 is in stock, you accept assignment and bill Original Medicare Part B, and delivery is committed within 2 business days of today in a morning window, to the address 3150 North Sheffield Avenue, Apartment 2B, Chicago, 60657. Your office will call Ms. Martinez at (773) 555-0142 in the morning to confirm the exact date. If you have any questions, the care coordination team can be reached at (312) 555-0140, or by fax at (312) 555-0141. Thank you, and have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-12-09 16:00:00",
+      "with": "Belmont Medical Equipment (hand-off 1)",
+      "lines": [
+        [
+          "them",
+          "\"Belmont Medical Equipment, this is Angela. How can I help you today?\""
+        ],
+        [
+          "agent",
+          "Hello Angela, this is an automated care-coordination assistant calling on behalf of a patient's care team. This call is recorded, and I'm calling about a referral we faxed to you for a standard manual wheelchair, HCPCS code K0001. Can you confirm you received the signed order?"
+        ],
+        [
+          "them",
+          "\"Yes, I can confirm we received the faxed order for the standard manual wheelchair. I have it in front of me now. Is there a patient name or date of birth you'd like me to match against it?\""
+        ],
+        [
+          "agent",
+          "Thank you, Angela. The patient is Eleanor Martinez, date of birth March 14, 1954. The order was signed by Sarah Chen, MD, on 12/04/2026. Could you confirm that matches what you have?"
+        ],
+        [
+          "them",
+          "\"Let me check that against the fax. I have the order here, and the patient name, date of birth, and signing physician you mentioned are what I'm looking at. Dr. Chen's signature and the date of 12/04/2026 are on it as well. So the referral matches what we received.\n\nScheduling and billing will call back this afternoon to set up the delivery and confirm the billing details. Is there anything else you need from us right now?\""
+        ],
+        [
+          "agent",
+          "Thank you, Angela, that confirms the order matches. I still need answers to a few quick questions now, since a callback this afternoon isn't something I can count on. Will Belmont accept this referral for Eleanor Martinez?"
+        ],
+        [
+          "them",
+          "\"Yes, Belmont will accept this referral. We take new Original Medicare patients, we accept assignment, and we have standard manual wheelchairs in stock. Since we have the signed order, scheduling will handle the delivery date when they call back this afternoon. I can't book the delivery or confirm billing codes from this call, so I can't give you a date or a code right now.\""
+        ],
+        [
+          "agent",
+          "Thank you, Angela. I understand you can't book the delivery from this call. Could you tell me whether Belmont accepts assignment on Original Medicare and will bill Medicare under K0001? If scheduling can't book a date now, could you give me the earliest weekday they could deliver, with a morning window, or the number of business days they need?"
+        ],
+        [
+          "them",
+          "\"Yes, Belmont accepts assignment on Original Medicare. As for billing under K0001, I can't confirm the billing code from this call, so billing will go over that with you this afternoon.\n\nOn timing, I can't give you a specific date or a morning window. What I can tell you is that we can deliver within 3 business days once we have a signed order, and we have the signed order for Ms. Martinez now. Scheduling will confirm the exact day and window when they call back this afternoon.\""
+        ],
+        [
+          "agent",
+          "Thank you, Angela. So Belmont accepts assignment on Original Medicare, and delivery can happen within 3 business days. Since scheduling can't book a date now, could you ask them to try for the earliest weekday with a morning window, and confirm the billing code K0001 when they call? Also, can you confirm the callback number for scheduling and billing?"
+        ],
+        [
+          "them",
+          "\"Yes, Belmont accepts assignment on Original Medicare, and we can deliver within 3 business days of receiving a signed order. I'll pass along your request for the earliest weekday delivery with a morning window, and that the billing code K0001 be confirmed when they call.\n\nI don't have a callback number I can read out to you from here, so I can't confirm one. Please call Belmont's main line and ask for scheduling and billing, and they can give you the direct number. Is there anything else I can note for the team?\""
+        ],
+        [
+          "agent",
+          "Thank you, Angela. To confirm: Belmont will accept the referral for Eleanor Martinez, date of birth March 14, 1954, and accepts assignment on Original Medicare. Delivery will be within 3 business days, with the earliest weekday and a morning window requested, and K0001 billing to be confirmed when scheduling calls back. Our care team can be reached at (312) 555-0140, fax (312) 555-0141. Thank you for your help, goodbye."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-12-10 09:00:00",
+      "with": "Belmont Medical Equipment (hand-off 2)",
+      "lines": [
+        [
+          "them",
+          "Belmont Medical Equipment, this is Angela. How can I help you today?"
+        ],
+        [
+          "agent",
+          "Hi Angela, this is an automated care-coordination assistant calling on behalf of patient Eleanor Martinez's care team. Please note this call is recorded. I'm calling because you took a referral for Ms. Martinez and said scheduling and billing would call back, but we haven't heard back yet. Can you confirm a K0001 is in stock and that you'll accept assignment and bill Medicare under K0001?"
+        ],
+        [
+          "them",
+          "Hi, this is Angela with Belmont Medical Equipment. Yes, I can confirm that. We have standard manual wheelchairs, K0001, in stock. We're Medicare-enrolled, we accept assignment on Original Medicare, and we bill Medicare under K0001.\n\nI don't have the scheduling and billing callback notes in front of me right now, so I can't tell you whether that team has already reached out. I do have the signed order for Ms. Martinez on file from the earlier referral. If you give me a good callback number and the best time to reach her or her care team, I'll make sure that gets to scheduling and billing today. Once they confirm, we can book a delivery, usually within 3 business days of the signed order."
+        ],
+        [
+          "agent",
+          "Thank you, Angela, that's helpful. Ms. Martinez is best reached in the mornings at (773) 555-0142. Her care team's callback number is (312) 555-0140, and the fax is (312) 555-0141. Could we book the delivery now? If so, what is the earliest weekday you have, with a morning window?"
+        ],
+        [
+          "them",
+          "Yes, since we have the signed order on file, I can book it now. Let me check the schedule.\n\nThe earliest weekday morning I can offer is three business days from the signed order date. I'll confirm the exact date and window against the schedule before I give it to you, so please hold while I pull that up.\n\nI have the numbers: Ms. Martinez at (773) 555-0142 in the mornings, the care team at (312) 555-0140, and the fax at (312) 555-0141. I'll pass them to scheduling and billing so they reach her with the appointment details."
+        ],
+        [
+          "agent",
+          "Thank you, Angela. Before we finish, let me read back what I have: patient Eleanor Martinez, date of birth March 14, 1954, delivery to 3150 North Sheffield Avenue, Apartment 2B, 60657, phone (773) 555-0142 in the mornings, and the care team at (312) 555-0140, fax (312) 555-0141. The signed order is dated 12/04/2026. Please hold while you check the schedule for the Mornings window, and let me know the exact date when you have it."
+        ],
+        [
+          "them",
+          "Thanks for reading that back. I have the name, the address at 3150 North Sheffield Avenue, Apartment 2B, Chicago 60657, the phone numbers, and the fax. I don't have the date of birth in my notes from the referral, so please confirm it against the order. The signed order date of 12/04/2026 matches what's on file.\n\nI can't pull up the live schedule from here, so I can't give you an exact date and window yet. Three business days from 12/04/2026 would put the earliest delivery around Thursday, 12/09/2026, but that's an estimate. Scheduling will need to confirm the actual slot and the morning window, and I'll flag this call to them as a priority so they can call Ms. Martinez's care team back with the confirmed date."
+        ],
+        [
+          "agent",
+          "Thank you, Angela. The date of birth is March 14, 1954, and I'm glad to confirm it here. Since you can't book the exact slot from this call, please have scheduling call the care team at (312) 555-0140, or fax (312) 555-0141, with the confirmed delivery date and Mornings window. Can you confirm you've flagged this as a priority and will do that?"
+        ],
+        [
+          "them",
+          "Yes, I'll flag this as a priority for scheduling and billing. I'll note that the patient is Eleanor Martinez, date of birth March 14, 1954, delivery to 3150 North Sheffield Avenue, Apartment 2B, Chicago 60657, and that the signed order is dated 12/04/2026. Scheduling will call the care team at (312) 555-0140, or fax the confirmation to (312) 555-0141, with the confirmed delivery date and morning window. They'll also reach Ms. Martinez at (773) 555-0142 in the mornings.\n\nI can't promise the exact time of their callback, but it's flagged as a priority today. Is there anything else I can help you with?"
+        ],
+        [
+          "agent",
+          "Thank you, Angela. That's everything I needed, so I'll wrap up. To confirm: Eleanor Martinez, delivery to 3150 North Sheffield Avenue, Apartment 2B, Chicago 60657, signed order dated 12/04/2026, and scheduling should call (312) 555-0140 or fax (312) 555-0141 with the confirmed date and Mornings window. Thank you, and have a good day."
+        ]
+      ],
+      "max_turns": 8
+    },
+    {
+      "at": "2026-12-10 12:20:00",
+      "with": "Belmont Medical Equipment (hand-off 3)",
+      "lines": [
+        [
+          "them",
+          "Belmont Medical Equipment, this is Angela. How can I help you today?"
+        ],
+        [
+          "agent",
+          "Hi Angela, this is an automated care-coordination assistant calling on behalf of patient Eleanor Martinez's care team. Please note this call is recorded. I'm calling because your team took a referral for a K0001 and said scheduling and billing would call back, and we haven't heard back yet. Could you confirm a K0001 is in stock and that you'll accept assignment and bill Medicare under K0001?"
+        ],
+        [
+          "them",
+          "Hi, yes, this is Angela at Belmont. I can confirm that we have standard manual wheelchairs, K0001, in stock, and we accept assignment on Original Medicare, so we'd bill Medicare under K0001 directly. I took the referral earlier today and we have the signed order on file for Ms. Martinez. Scheduling and billing haven't called back yet, so I can't confirm delivery details from my end right now. Once they follow up, I can also book a delivery date, which we can do within 3 business days of the signed order. Is there a good callback number for the care team?"
+        ],
+        [
+          "agent",
+          "Thank you, Angela, that's helpful. The care team's callback number is (312) 555-0140, and the fax is (312) 555-0141. Since you're able to book delivery now, could we schedule the earliest weekday delivery you have, in the Mornings window, to the patient's address at 3150 North Sheffield Avenue, Apartment 2B, 60657?"
+        ],
+        [
+          "them",
+          "Thanks, I have the numbers. I can take the delivery request, but I'm not able to lock in a specific date and morning window on this call. Scheduling is the team that books the delivery slot, and they haven't called back yet. Once I have the signed order cleared through them, we can book it, and it will be within 3 business days of that order. I'll note the request for Ms. Martinez at 3150 North Sheffield Avenue, Apartment 2B, 60657, with a morning window preference, and pass along your callback and fax numbers so scheduling can reach you directly. Is there anything else you need from me?"
+        ],
+        [
+          "agent",
+          "Thank you, Angela. Since you can't book a date on this call, I'll note that the delivery should be within 3 business days of the signed order, with a Mornings window. To confirm, the patient is Eleanor Martinez, date of birth March 14, 1954, delivery address 3150 North Sheffield Avenue, Apartment 2B, 60657, phone (773) 555-0142, and the care team callback is (312) 555-0140, fax (312) 555-0141. Please have scheduling and billing call the care team back. Thank you, goodbye."
+        ]
+      ],
+      "max_turns": 8
+    }
+  ],
+  "escalation": null,
+  "done": true
+}

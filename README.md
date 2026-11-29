@@ -53,6 +53,9 @@ rejected, calls that hit the turn limit, and LLM requests and tokens per model (
 that once extracted wrong, and checks only the fields that mattered, 3 runs per case. Add a
 case whenever a live run gets a fact wrong.
 
+`sample_run.json` is a complete live run of the default scenario (DELIVERED after 14 calls),
+for reading the timeline and transcripts without spending a run.
+
 `-q` hides call transcripts. The full case state (timeline, transcripts, supplier statuses)
 is written to `case.json` (overwritten each run) and kept in `runs/<time>-<scenario>.json`. Simulated time runs on a fake clock in business hours, so
 10 simulated days take as long as the calls do. The default run takes 10-20 minutes: it plays
