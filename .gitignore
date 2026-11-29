@@ -1,0 +1,4 @@
+.env
+case.json
+runs/
+__pycache__/
