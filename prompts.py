@@ -13,8 +13,7 @@ after it). This is weaker: Medicare number, date of birth, address, zip and the 
 their own words. If they correct something instead, record the corrected value with their words.
 - The quote must be their exact words, and the value you record must be what those words mean (a Medicare \
 number spelled out, a date, true or false). Code checks exact things (turn ids, that the quote is in the turn, \
-that a Medicare number, zip, date or address is in the quote); whether you understood them is checked by a \
-second reader of the call.
+the format of the value); whether you understood them is checked by a second reader of the call.
 - If a field has no value, record the status that fits: declined (they would rather not say), \
 unknown (they don't know or don't have it), callback (they want a call back: put what they said in \
 said, the time in at, and who to ask for in ask_for)."""

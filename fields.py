@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Callable, Literal
 
-from evidence import GoAhead, Identity, _dates, _sup_code, _sup_text
+from evidence import GoAhead, Identity
 from rules import ZIP_LATLON
 
 TODAY = date(2026, 11, 30)   # fixed so age checks are reproducible
@@ -23,18 +23,14 @@ class FieldSpec:
     name: str
     description: str
     parse: Callable[[Any], Any]   # exact format checks and normalisation; raises ValueError
-    supports: Callable[[str, str], bool] | None   # exact checks only; None = the reviewer is the check
     value_type: type = str
     soft: Callable[[Any, dict], str | None] = lambda v, ctx: None
     min_evidence: Literal["answered", "own_words", "any"] = "any"   # answered: a reply to the agent's own question
-    kind: Literal["data", "safety", "preference"] = "data"
-    phi: bool = False
     sources: tuple[str, ...] = ("patient",)
     optional: bool = False
     read_back: bool = False
     reask_unknown: bool = False   # a hedge ("not sure") is worth one more direct question
     veto: Any = None              # if EITHER reading collected this value, it is final (a person looks); None = no veto
-    pick: Callable | None = None  # final = pick(the readings that have one), e.g. min: we check sooner
 
 
 def _parse_address(v: str) -> str:
@@ -105,28 +101,30 @@ PATIENT_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
               "Who is on the phone. Value is an object {who, name, relation}: who is 'self' (the patient), "
               "'representative' (someone acting for the patient; then name and relation, like 'Mark' and 'son', "
               "are required) or 'wrong_person' (the patient doesn't live here / wrong number).",
-              _keep, None, value_type=Identity, min_evidence="own_words", kind="safety"),
+              _keep, value_type=Identity, min_evidence="own_words"),
     FieldSpec("street_address", "The street address where the equipment will be delivered, with house number "
-              "and apartment.", _parse_address, _sup_text,
-              min_evidence="own_words", phi=True, read_back=True),
-    FieldSpec("zip", "The 5-digit zip code of the delivery address.", _parse_zip, _sup_code, soft=_soft_zip, min_evidence="own_words", phi=True, read_back=True),
+              "and apartment, written the standard way, as on an envelope: direction and street type abbreviated, "
+              "the unit last, e.g. '3150 N Sheffield Ave, Apt 2B'. Only what they said: don't add a part they didn't "
+              "give, and leave out the city and zip.", _parse_address,
+              min_evidence="own_words", read_back=True),
+    FieldSpec("zip", "The 5-digit zip code of the delivery address.", _parse_zip, soft=_soft_zip, min_evidence="own_words", read_back=True),
     FieldSpec("mbi", "The patient's Medicare number (11 characters, from the red-white-and-blue card). "
-              "Record it exactly as heard, never fix a character yourself.", _parse_mbi, _sup_code, min_evidence="own_words", phi=True, sources=("patient", "pcp"),
+              "Record it exactly as heard, never fix a character yourself.", _parse_mbi, min_evidence="own_words", sources=("patient", "pcp"),
               read_back=True),
-    FieldSpec("dob", "The patient's date of birth, recorded as YYYY-MM-DD.", _parse_dob, lambda v, q: v in _dates(q), soft=_soft_dob, min_evidence="own_words", phi=True,
+    FieldSpec("dob", "The patient's date of birth, recorded as YYYY-MM-DD.", _parse_dob, soft=_soft_dob, min_evidence="own_words",
               sources=("patient", "pcp"), read_back=True),
     FieldSpec("ok_to_text", "Whether we may send the patient text messages. Value is true or false.",
-              _keep, None, value_type=bool, kind="preference", read_back=True),
+              _keep, value_type=bool, read_back=True),
     FieldSpec("best_time", "The best time of day to reach the patient, in their words (optional).",
-              _parse_text, None, kind="preference", optional=True, read_back=True),
+              _parse_text, optional=True, read_back=True),
     FieldSpec("understands_cost_share", "Whether the patient understands what they will pay. Value is "
               "true or false. Explain it in the exact words case_details gives.",
-              _keep, None, value_type=bool, kind="preference", optional=True),
+              _keep, value_type=bool, optional=True),
     FieldSpec("go_ahead", "Whether the patient says it is OK to send the order to a Medicare supplier now. "
               "Value is an object {decision, waiting_for}: decision 'yes', or 'wait' if they want to talk to "
               "someone or hold off, with waiting_for saying what they are waiting for (e.g. 'a call about the "
               "cost'). Ask it on its own, and record their answer to that question.",
-              _keep, None, value_type=GoAhead, min_evidence="answered", kind="safety"),
+              _keep, value_type=GoAhead, min_evidence="answered"),
 ]}
 
 
@@ -168,18 +166,18 @@ PCP_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
               "have no record of it), 'received_pending_signature' (they have it, the doctor has not signed yet), "
               "'signed_and_sent' (already signed and sent back), 'refused' (the doctor will not sign or will not do "
               "it). If they don't know, record status unknown, not a value.",
-              _choice("not_received", "received_pending_signature", "signed_and_sent", "refused"), None,
+              _choice("not_received", "received_pending_signature", "signed_and_sent", "refused"),
               min_evidence="own_words", veto="refused"),
     FieldSpec("clinician_intent", "Only on a correction call: whether the different item on the signed order was a "
               "mistake ('error': a template default, a typo, the wrong box) or the doctor's choice "
               "('intentional'). If their answer is not a clear one or the other, record status unknown.",
-              _choice("error", "intentional"), None, min_evidence="own_words", kind="safety", reask_unknown=True),
+              _choice("error", "intentional"), min_evidence="own_words", reask_unknown=True),
     FieldSpec("contact_name", "The name of the person at the office who handles this order, as they say it.",
-              _parse_text, _sup_text, min_evidence="own_words"),
+              _parse_text, min_evidence="own_words"),
     FieldSpec("fax_number", "The fax number at the office where the order goes, 10 digits. Record the digits "
-              "exactly as heard.", _parse_fax, _sup_code, min_evidence="own_words", read_back=True),
+              "exactly as heard.", _parse_fax, min_evidence="own_words", read_back=True),
     FieldSpec("promised_within_days", "How many business days until the doctor signs and sends the order back, as a "
-              "whole number from 0 to 30 (0 = today).", _days(30), None, value_type=int, min_evidence="own_words", pick=min),
+              "whole number from 0 to 30 (0 = today).", _days(30), value_type=int, min_evidence="own_words"),
     replace(PATIENT_FIELDS["mbi"], description="The patient's Medicare number as the office reads it from the "
             "chart (11 characters), exactly as heard; never fix a character yourself."),
     replace(PATIENT_FIELDS["dob"], description="The patient's date of birth as the office reads it from the chart, "
@@ -189,7 +187,7 @@ PCP_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
 
 def _flag(name: str, description: str, **kw) -> FieldSpec:
     """A yes/no the rep answers; a no from either reading stands (a person/rule looks: the safe direction)."""
-    return FieldSpec(name, description, _keep, None, value_type=bool, min_evidence="own_words", veto=False, **kw)
+    return FieldSpec(name, description, _keep, value_type=bool, min_evidence="own_words", veto=False, **kw)
 
 
 _ASSIGN = _flag("accepts_assignment", "Whether they accept Medicare assignment (bill Medicare directly, patient pays "
@@ -203,7 +201,7 @@ SUPPLIER_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
     _ASSIGN, _STOCK,
     _flag("serves_zip", "Whether they deliver to the patient's zip code (in case_details). true or false."),
     FieldSpec("earliest_delivery_days", "Business days from receiving the signed order to delivery, as a whole number.",
-              _days(90), None, value_type=int, min_evidence="own_words", pick=max),
+              _days(90), value_type=int, min_evidence="own_words"),
     _REP,
 ]}
 HANDOFF_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
@@ -212,13 +210,13 @@ HANDOFF_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
           "after review' is not a decision yet: record status unknown.", read_back=True),
     _STOCK, _ASSIGN,
     FieldSpec("will_bill_hcpcs", "The billing code they confirm they will bill for this order, e.g. K0001, exactly "
-              "as they say it.", _parse_hcpcs, _sup_code, min_evidence="own_words", read_back=True),
+              "as they say it.", _parse_hcpcs, min_evidence="own_words", read_back=True),
     FieldSpec("delivery_in_days", "Business days until delivery they commit to on this call: a booked date (count "
               "business days from today) or a firm window ('within 2 business days'). Only a commitment: "
               "'scheduling will call you' is status unknown. A firm window counts even if their own internal checks (eligibility, "
               "verifying the Medicare number) still have to run; one that starts only after something they don't have "
-              "yet is status unknown.", _days(90), None, value_type=int,
-              min_evidence="own_words", pick=max, read_back=True),
+              "yet is status unknown.", _days(90), value_type=int,
+              min_evidence="own_words", read_back=True),
     _REP,
 ]}
 

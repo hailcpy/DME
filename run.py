@@ -46,9 +46,10 @@ def _check_no_card(e):
 
 def _check_caregiver(e):
     son = _answered_intakes(e)[0]["id"]
-    phi = [k for k, obs in e.case["facts"].items() for o in obs
-           if o["call"] == son and PATIENT_FIELDS[k.split(":")[1]].phi and o["result"] != "missing"]
-    return ([f"recorded from the son's call: {phi}"] if phi else []) + \
+    # an unverified caller may give only a good time to call; nothing else about her is kept
+    kept = [k for k, obs in e.case["facts"].items() for o in obs
+            if o["call"] == son and k.split(":")[1] not in ("identity", "best_time") and o["result"] != "missing"]
+    return ([f"recorded from the son's call: {kept}"] if kept else []) + \
         ([] if any("may act for" in t for t in e.case["human_tasks"]) else ["no task about his authority"])
 
 

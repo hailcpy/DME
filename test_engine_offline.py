@@ -23,7 +23,6 @@ import os
 import re
 import sys
 import traceback
-from datetime import datetime
 
 os.environ["ANTHROPIC_API_KEY"] = "test"   # llm builds its client on import; nothing is ever sent
 os.environ.pop("DME_PROVIDER", None)
@@ -409,16 +408,6 @@ def logged(text):
     return lambda e: [] if any(text in l for l in e.case["timeline"]) else [f"timeline has no {text!r}"]
 
 
-def first_booking_is_on(days):
-    """The first hand-off that booked delivery did so `days` business days after its call."""
-    def chk(e):
-        t = next(t for t in e.case["transcripts"] if "(hand-off" in t["with"])
-        want = engine.bdays(datetime.fromisoformat(t["at"]), days)
-        return [] if f"set to arrive by {want:%A %B %d}" in "\n".join(e.case["timeline"]) else [
-            f"no text promised {want:%A %B %d}"]
-    return chk
-
-
 def all_of(*checks):
     return lambda e: [x for c in checks for x in c(e)]
 
@@ -470,9 +459,10 @@ go("supplier_no_disputed", World("supplier_no_disputed"), ("DELIVERED", None, al
         s["reason"] == "item not in stock" and (world.SUPPLIERS.get(n) or world._good(n, 5, "Sam"))["truth"]["item_in_stock"]
         for n, s in e.case["suppliers"].items()) else ["no supplier was ruled out on the reviewer's no"])),
    knobs={"supplier_review_no_stock"})
-# the days differ (agent 2, reviewer 4): we plan on the slower one, in the commitment and in the text to the patient
+# the days differ (agent 2, reviewer 4): no date is used, so nothing is promised and the supplier is called back for it
 go("handoff_days_disputed", World("handoff_days_disputed"), ("DELIVERED", None, all_of(
-    logged("delivery_in_days disputed"), first_booking_is_on(4))), knobs={"handoff_review_days"})
+    logged("delivery_in_days disputed"), logged("not confirmed: delivery date"), logged("(hand-off 2)"))),
+   knobs={"handoff_review_days"})
 # the reviewer heard another billing code: that hand-off fails, whatever the agent heard
 go("handoff_code_disputed", World("handoff_code_disputed"), ("DELIVERED", None, all_of(
     logged("will_bill_hcpcs disputed"), logged("would bill K0003, not K0001"), logged("hand-off FAILED"))),

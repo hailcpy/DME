@@ -2,7 +2,7 @@
 import json
 
 from evidence import (Answered, Callback, Collected, Confirmed, Declined, GoAhead, Identity, Stated, Unknown, Unverified,
-                      check_evidence, coerce, normalize, spoken_chars)
+                      check_evidence, coerce, normalize)
 from fields import (PATIENT_FIELDS as PF, PCP_FIELDS, SUPPLIER_FIELDS, HANDOFF_FIELDS, QUALIFY_REQUIRED, HANDOFF_REQUIRED,
                     pcp_required)
 from policy import Review, apply_policy, check_slots, compare, observe, patient_updates, resolve, slot_from_flat
@@ -53,15 +53,12 @@ assert PF["dob"].soft("1990-05-01", {"age": 72}) and PF["dob"].soft("1954-03-14"
 assert PF["dob"].soft("1954-12-14", {"age": 72}) is None          # 71 (birthday not yet), within 1
 print("parse: all checks pass")
 
-# ---- spoken_chars, normalize ----
-assert spoken_chars("my number is one E G four T E five M K seven two").endswith("1EG4TE5MK72")
-assert spoken_chars("B as in boy, one, oh, six") == "B106"
-assert spoken_chars("1EG4-TE5-MK72") == "1EG4TE5MK72"
+# ---- normalize ----
 assert normalize("mbi", "1EG4-TE5-MK72") == "1EG4TE5MK72" and normalize("zip", "60657") == "60657"
-assert normalize("dob", "March 14th, 1954") == "1954-03-14" == normalize("dob", "1954-03-14")
+assert normalize("dob", "1954-03-14") == normalize("dob", " 1954-03-14 ")
 assert normalize("ok_to_text", True) is True and normalize("go_ahead", GoAhead(decision="wait", waiting_for="x")) == "wait"
 assert normalize("identity", Identity(who="representative", name="Mark", relation="son")) == "representative"
-assert normalize("street_address", "3150 N. Sheffield Ave., Apt 2B") == normalize("street_address", "3150 north sheffield avenue apartment 2b")
+assert normalize("street_address", "3150 N. Sheffield Ave., Apt 2B") == normalize("street_address", "3150 n sheffield ave apt 2b")
 print("helpers: all checks pass")
 
 # ---- check_evidence ----
@@ -85,19 +82,10 @@ assert chk("mbi", V, sta("T2", "one E G four T E five M K seven two")) == []
 assert chk("mbi", V, sta("T1", "Medicare number"))                                    # cites an agent turn
 assert chk("mbi", V, sta("T99", "x"))                                                 # no such turn
 assert chk("mbi", V, sta("T2", "totally different words here"))                       # quote not in turn
-assert chk("mbi", V, ans("T3", "T4", "born March 14th, 1954"))                        # quote doesn't carry the mbi
 assert chk("mbi", V, ans("T3", "T2", "one E G four T E five M K seven two"))         # question not directly before
-assert chk("mbi", V, ans("T1", "T2", "one E G four"))                                 # a fragment can't carry a whole code
-# ...except as a correction right after a read-back: the fragment replaces one end of what was read
-FT = [("T1", "agent", "I have your Medicare number as 1 E G 4, T E 5, M K 2 7. Is that right?"),
-      ("T2", "them", "No wait, it ends in seven two, not two seven."),
-      ("T3", "agent", "What is your Medicare number?"), ("T4", "them", "It ends in seven two.")]
-fchk = lambda v, ev: check_evidence(PF["mbi"], v, [ev], FT, {"T1": {"mbi": "1EG4TE5MK27"}})
-assert fchk(V, ans("T1", "T2", "it ends in seven two")) == []
-assert fchk("9ZZ9ZZ9ZZ72", ans("T1", "T2", "it ends in seven two"))          # the rest must be what was read back
-assert fchk(V, ans("T3", "T4", "It ends in seven two"))                       # T3 is not a read-back
-assert fchk(V, sta("T2", "it ends in seven two"))                             # stated, not an answer to the read-back
-assert chk("mbi", "1EG4TE5MK27", sta("T2", "one E G four T E five M K seven two"))   # quote doesn't carry the value
+# code never reads a value out of the quote: whether the words mean the value is the blind reviewer's call
+assert chk("mbi", V, ans("T1", "T2", "one E G four")) == []
+assert chk("mbi", "1EG4TE5MK27", sta("T2", "one E G four T E five M K seven two")) == []
 assert chk("mbi", V, con("T7", "T8"))                                                 # needs own words
 assert chk("mbi", V, sta("T2", "one E G four T E five M K seven two"), con("T7", "T8")) == []
 assert chk("mbi", "1EG4TE5MK27", sta("T2", "one E G four T E five M K seven two"), con("T7", "T8"))   # read-back had other value
@@ -106,12 +94,12 @@ assert chk("mbi", V, sta("T2", "one E G four T E five M K seven two"), con("T7",
 assert chk("mbi", V, sta("T2", "one E G four T E five M K seven two"), con("T7", "T8")) == []   # any reply counts as theirs to judge
 assert chk("dob", "1954-03-14", sta("T4", "born March 14th, 1954"), con("T7", "T8"))      # T7 had no dob
 assert chk("dob", "1954-03-14", sta("T4", "born March 14th, 1954")) == []
-assert chk("dob", "1954-03-15", sta("T4", "born March 14th, 1954"))                   # quote says a different date
-assert chk("mbi", "1EG4TE5MK73", sta("T2", "one E G four T E five M K seven two"))   # misheard: value not in the quote
+assert chk("dob", "1954-03-15", sta("T4", "born March 14th, 1954")) == []             # a different date: the reviewer's reading catches it
+assert chk("mbi", "1EG4TE5MK73", sta("T2", "one E G four T E five M K seven two")) == []   # misheard: the reviewer's reading catches it
 assert chk("ok_to_text", False, ans("T5", "T6", "please don't text me")) == []
 assert chk("ok_to_text", True, ans("T5", "T6", "please don't text me")) == []        # meaning is the reviewer's job
 assert chk("ok_to_text", False, ans("T3", "T6", "please don't text me"))               # T3 isn't directly before
-assert chk("ok_to_text", None, ans("T5", "T6", "please don't text me")) == []         # declined/unknown skip `supports`
+assert chk("ok_to_text", None, ans("T5", "T6", "please don't text me")) == []         
 assert chk("ok_to_text", False) == ["no evidence given"]
 TR2 = [("T1", "agent", "To confirm, are you Eleanor Martinez?"), ("T2", "them", "Yeah, that's me."),
        ("T3", "agent", "Is it OK to send your order to a supplier?"),
@@ -122,15 +110,6 @@ assert chk2("go_ahead", GoAhead(decision="wait", waiting_for="a call about the c
 assert chk2("identity", Identity(who="self"), ans("T3", "T2", "Yeah, that's me."))                     # still must be the turn directly before
 print("check_evidence: all checks pass")
 
-# supports per type
-S = lambda f, v, q: PF[f].supports(v, q)
-assert S("zip", "60657", "six zero six five seven") and not S("zip", "60657", "six zero six five eight")
-assert S("dob", "1954-03-14", "14 March 1954") and S("dob", "1954-03-14", "3/14/1954") and not S("dob", "1954-03-14", "March 1954")
-assert all(PF[f].supports is None for f in ("identity", "ok_to_text", "understands_cost_share", "go_ahead", "best_time"))
-assert S("zip", "60657", "zip is 60657")
-assert S("street_address", "3150 North Sheffield Avenue, Apartment 2B", "3150 N Sheffield Ave apt 2B")
-assert not S("street_address", "3150 North Sheffield Avenue", "I live on Clark Street")
-print("supports: all checks pass")
 
 
 # ---- scripted calls ----
@@ -456,7 +435,7 @@ assert cmp1(col("1EG4TE5MK72"), None) == "disputed" and cmp1(None, col("1EG4TE5M
 assert cmp1(None, None) == "missing"
 assert cmp1(Unverified(status="unverified", raw_value="x", failed=["y"], attempts=3, evidence=EV), col("1EG4TE5MK72")) == "unverified"
 assert cmp1(Unverified(status="unverified", raw_value="x", failed=["y"], attempts=3, evidence=EV), None) == "unverified"
-assert cmp1(col("3150 N Sheffield Ave"), col("3150 north sheffield avenue"), "street_address") == "confirmed"
+assert cmp1(col("3150 N Sheffield Ave"), col("3150 n. sheffield ave."), "street_address") == "confirmed"
 assert set(compare({}, {})) == set(PF) and compare({}, {})["zip"] == {"result": "missing", "agent": None, "review": None}
 print("compare: all checks pass")
 
@@ -480,11 +459,13 @@ assert pol({"identity": rep}, {"identity": col(SELF)})["identity"] == rep.value
 assert pol({"identity": col(SELF)}, {"identity": col(WRONG)})["identity"] == WRONG
 assert pol({"identity": col(SELF)}, {"identity": None})["identity"] == SELF   # no reading doesn't vote
 assert pol({"identity": None}, {"identity": col(WRONG)})["identity"] == WRONG
-# free text agrees by containment; a different apartment still disagrees
+# best time and names agree by containment; an address (standard form) must match exactly
 cmp = lambda f, v1, v2: compare({f: col(v1, f)}, {f: col(v2, f)})[f]["result"]
 assert cmp("best_time", "mornings", "Mornings, before noon") == "confirmed"
-assert cmp("street_address", "3150 N Sheffield Ave Apt 2B", "3150 North Sheffield Avenue, Apartment 2B, Chicago") == "confirmed"
+assert cmp("street_address", "3150 N Sheffield Ave, Apt 2B", "3150 N Sheffield Ave Apt 2B") == "confirmed"
 assert cmp("street_address", "3150 N Sheffield Ave Apt 2B", "3150 N Sheffield Ave Apt 2C") == "disputed"
+assert cmp("street_address", "3150 N Sheffield Ave", "3150 N Sheffield Ave, Apt 2B") == "disputed"   # the apartment isn't dropped
+assert cmp("street_address", "3150 N Sheffield Ave", "3150 North Sheffield Avenue") == "disputed"     # not the standard form
 assert pol({"identity": col(SELF)}, {"identity": col(SELF)})["identity"] == SELF
 # safety: go_ahead wait from either side wins; yes needs both
 assert cmp1(col(YES), col(WAIT), "go_ahead") == "disputed" and cmp1(col(YES), col(GoAhead(decision="yes")), "go_ahead") == "confirmed"
@@ -554,7 +535,7 @@ slots = {"mbi": sl, "zip": slot_from_flat({**flat, "value": "60657", "quote": "I
          "ok_to_text": slot_from_flat({**flat, "value": "maybe", "quote": "x"})}
 ok, why = check_slots(slots, TR, RB)
 assert ok["mbi"].value == "1EG4TE5MK72" and ok["zip"] is None and ok["dob"] is None and ok["ok_to_text"] is None
-assert len(why) == 3 and why[0].startswith("zip:") and why[-1].startswith("ok_to_text:")
+assert len(why) == 2 and why[0].startswith("zip: quote not found") and why[-1].startswith("ok_to_text:")
 assert Review(ok, [], []).slots is ok
 print("slot_from_flat / check_slots: all checks pass")
 
@@ -608,7 +589,6 @@ assert line == ("Let me read that back. I have the fax number as 3 1 2, 5 5 5, 0
                 "1 E G 4, T E 5, M K 7 2, the patient's date of birth as March 14, 1954. Is that all correct?"), line
 rb1 = s.transcript[-2][0]
 assert OK(rec(s, "fax_number", "3125550199", rb1, t_no, "it ends in nine nine")) and s.stats["readback_corrections"] == 1
-assert rec(s, "fax_number", "3125559999", rb1, t_no, "it ends in nine nine").startswith("rejected")   # the rest must be what was read
 line2, t_yes = readback_yes(s, "Yes.")
 assert line2 == "Let me read that back. I have the fax number as 3 1 2, 5 5 5, 0 1 9 9. Is that all correct?", line2
 assert confirm(s, t_yes, "fax_number") == ["ok"] and s.end_call("goodbye") == "ended" and s.result().end == "goodbye"
@@ -660,8 +640,9 @@ assert pcp("order_status", col("refused"), col("received_pending_signature")) ==
 assert pcp("order_status", col("signed_and_sent"), col("refused")) == "refused" and pcp("order_status", col("refused"), None) == "refused"
 assert pcp("order_status", col("not_received"), col("received_pending_signature")) is None      # disputed, not refused
 assert pcp("order_status", col("not_received"), col("not_received")) == "not_received" and pcp("order_status", None, None) is None
-assert pcp("promised_within_days", col(2), col(1)) == 1 and pcp("promised_within_days", None, col(3)) == 3
-assert pcp("promised_within_days", col(0), col(2)) == 0 and pcp("promised_within_days", col(4), None) == 4 and pcp("promised_within_days", None, None) is None
+# days follow the normal rule: both readings must agree (the engine then assumes 2 days, or asks again)
+assert pcp("promised_within_days", col(2), col(1)) is None and pcp("promised_within_days", None, col(3)) is None
+assert pcp("promised_within_days", col(0), col(0)) == 0 and pcp("promised_within_days", None, None) is None
 assert pcp("fax_number", col("3125550199"), col("3125550189")) is None and pcp("fax_number", col("3125550199"), col("3125550199")) == "3125550199"
 assert pcp("contact_name", col("Maria"), col("Maria Lopez")) == "Maria"
 print("pcp compare/policy: ok")
@@ -699,7 +680,7 @@ assert OK(rec(s, "accepts_assignment", False, tq, ta, "patients pay us up front"
 assert rec(s, "serves_zip", "yes", tq, ta, "x").startswith("rejected: serves_zip needs true or false")
 assert s.end_call("goodbye") == "ended" and s.stats["readback_rounds"] == 0
 
-# scripted hand-off call: code in words, read-back owed, a fragment correction works for the code
+# scripted hand-off call: code in words, read-back owed, a correction is owed a new read-back
 s = CallSession(PAT, DISCLOSE, fields=HF, ask_only=HANDOFF_REQUIRED)
 for f, q, a, quote, v in [("referral_received", "Did the fax come through?", "Yes, we have it.", "we have it", True),
                           ("accepted", "Will you take the referral?", "Yes, we'll take it.", "we'll take it", True),
@@ -709,7 +690,6 @@ for f, q, a, quote, v in [("referral_received", "Did the fax come through?", "Ye
     assert OK(rec(s, f, v, tq, ta, quote)), f
 assert s.required() == ["will_bill_hcpcs", "delivery_in_days"]
 tq, ta = qa(s, "Which code will you bill?", "We'll bill K zero zero zero one.")
-assert rec(s, "will_bill_hcpcs", "K0002", tq, ta, "K zero zero zero one").startswith("rejected: the quote does not carry")
 assert OK(rec(s, "will_bill_hcpcs", "K0001", tq, ta, "K zero zero zero one")) and s.slots["will_bill_hcpcs"].value == "K0001"
 tq, ta = qa(s, "When will it be delivered?", "Within two business days.")
 assert OK(rec(s, "delivery_in_days", 2, tq, ta, "Within two business days")) and s.required() == []
@@ -718,7 +698,6 @@ line, t_no = readback_yes(s, "No, the code ends in zero two.")
 assert line == ("Let me read that back. I have you'll take the referral, you'll bill K 0 0 0 1, delivery within 2 business days. "
                 "Is that all correct?"), line
 rb1 = s.transcript[-2][0]
-assert rec(s, "will_bill_hcpcs", "K0102", rb1, t_no, "ends in zero two").startswith("rejected")   # the rest must be what was read
 assert OK(rec(s, "will_bill_hcpcs", "K0002", rb1, t_no, "ends in zero two")) and s.stats["readback_corrections"] == 1
 assert s.end_call("goodbye").startswith("refused")                       # the corrected code is owed a read-back
 line2, t_yes = readback_yes(s, "Yes.")
@@ -727,16 +706,16 @@ assert s.end_call("goodbye") == "ended"
 assert HF["delivery_in_days"].read_back and not SF["takes_new_medicare"].read_back
 assert "delivery within 1 business day" in _readback_part("delivery_in_days", 1)
 
-# policy through attributes (veto / pick)
+# policy through attributes (veto)
 sup = lambda f, a, b: apply_policy(compare({f: a}, {f: b}, SF), SF)[f]
 assert sup("item_in_stock", col(True), col(False)) is False and sup("item_in_stock", col(False), col(True)) is False
 assert sup("item_in_stock", col(True), None) is None and sup("item_in_stock", col(True), col(True)) is True
 assert sup("item_in_stock", col(False), None) is False and sup("item_in_stock", None, None) is None
 assert sup("takes_new_medicare", col(True), Unknown(status="unknown", evidence=EV)) is None
-assert sup("earliest_delivery_days", col(3), col(5)) == 5 and sup("earliest_delivery_days", None, col(4)) == 4
-assert sup("earliest_delivery_days", col(0), None) == 0 and sup("earliest_delivery_days", None, None) is None
-assert apply_policy(compare({"delivery_in_days": col(2)}, {"delivery_in_days": col(4)}, HF), HF)["delivery_in_days"] == 4
-assert PCP_FIELDS["order_status"].veto == "refused" and PCP_FIELDS["promised_within_days"].pick is min
+assert sup("earliest_delivery_days", col(3), col(5)) is None and sup("earliest_delivery_days", None, col(4)) is None
+assert sup("earliest_delivery_days", col(3), col(3)) == 3 and sup("earliest_delivery_days", None, None) is None
+assert apply_policy(compare({"delivery_in_days": col(2)}, {"delivery_in_days": col(4)}, HF), HF)["delivery_in_days"] is None
+assert PCP_FIELDS["order_status"].veto == "refused"
 print("supplier calls: ok")
 print("facts: all checks pass")
 

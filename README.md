@@ -101,7 +101,7 @@ engine.py    case engine: event queue + simulated clock; handlers; every commitm
 rules.py     deterministic: item catalog, supplier ranking, qualification, order validation, match gate, cost, thresholds
 session.py   the live call: the agent's tools (record, readback, concern...), identity gate, re-asks, goodbye gate
 fields.py    what each call records: field descriptions, format checks, evidence needed, how readings merge
-evidence.py  typed values, evidence and slots; exact checks that a quote carries a value (calls and faxes)
+evidence.py  typed values, evidence and slots; exact checks: a call quote is in their turn; a fax quote is in the fax and carries its value
 policy.py    agent vs blind reviewer: compare, policy for what the case may use, merge across calls
 llm.py       the only place Claude is called: phone conversations, the call review, fax extraction, escalation note
 prompts.py   every prompt the agent and the reviewer see (shared scopes and examples)

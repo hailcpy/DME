@@ -6,11 +6,12 @@ from dataclasses import dataclass, field as dc_field
 
 from pydantic import BaseModel
 
-from evidence import _EV, _SLOT, GoAhead, Slot, _words, check_evidence, coerce, normalize
+from evidence import _EV, _SLOT, GoAhead, Slot, _tokens, check_evidence, coerce, normalize
 from fields import PATIENT_FIELDS, FieldSpec
 
 
-_FREE_TEXT = ("street_address", "best_time", "contact_name")   # compared word by word, not exactly
+_FREE_TEXT = ("best_time", "contact_name")   # compared word by word; an address must match exactly (standard form)
+# the preference fields: unsure, disputed or declined settles on this default (no texts) instead of a re-ask
 _DEFAULT = {"ok_to_text": False, "understands_cost_share": False, "best_time": None}
 
 
@@ -81,10 +82,10 @@ def compare(agent: dict, review: dict, fields=PATIENT_FIELDS) -> dict[str, dict]
 
 def _same(f, v1, v2):
     """Free text agrees when every word of the shorter reading is in the longer one ("mornings" vs
-    "mornings before noon"); a different apartment number still disagrees."""
+    "mornings before noon", "Maria" vs "Maria Lopez"). Everything else, the address included, must match."""
     if f not in _FREE_TEXT:
         return normalize(f, v1) == normalize(f, v2)
-    w1, w2 = sorted((set(_words(v1)), set(_words(v2))), key=len)
+    w1, w2 = sorted((set(_tokens(v1)), set(_tokens(v2))), key=len)
     return bool(w1) and w1 <= w2
 
 
@@ -108,10 +109,7 @@ def apply_policy(checked: dict, fields=PATIENT_FIELDS) -> dict:
             final[f] = wait or (val(a) if c["result"] == "confirmed" else None)
         elif spec.veto is not None and spec.veto in (val(a), val(r)):   # a person/rule looks: the safe direction
             final[f] = spec.veto
-        elif spec.pick:   # a side with no reading doesn't vote
-            reads = [v for v in (val(a), val(r)) if v is not None]
-            final[f] = spec.pick(reads) if reads else None
-        elif spec.kind == "preference" and c["result"] != "missing":
+        elif f in _DEFAULT and c["result"] != "missing":
             final[f] = val(a) if c["result"] == "confirmed" and val(a) is not None else _DEFAULT[f]
         else:
             final[f] = val(a) if c["result"] == "confirmed" else None
@@ -137,7 +135,7 @@ def resolve(facts: dict, key: str) -> tuple[str, str | None]:
         o = obs[-1]
         if o["result"] == "confirmed" and o["status"] == "collected":
             return "value", o["value"]
-        if spec.kind == "preference" and o["result"] == "confirmed" and o["status"] in ("declined", "unknown"):
+        if field in _DEFAULT and o["result"] == "confirmed" and o["status"] in ("declined", "unknown"):
             return "value", _DEFAULT[field]
         tried.append(f"{src}: {o['status'] if o['result'] == 'confirmed' else o['result']}")
     # ponytail: no cross-source conflict flag yet (patient's MBI vs the chart's)

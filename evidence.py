@@ -1,9 +1,8 @@
 """What a fact recorded on a call is (typed values, evidence, slots) and the exact checks on it:
-a quote is in the turn and carries the value, a read-back was answered, a fax quote is in the fax.
+a quote is in the person's turn, a read-back was answered, a fax quote is in the fax and carries its value.
 No LLM in this file. Whether the person was understood is the blind reviewer's job (llm.review).
 """
 import re
-from datetime import date
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
@@ -99,13 +98,8 @@ _EV, _SLOT = TypeAdapter(Evidence), TypeAdapter(Slot)
 
 
 # ---- Text helpers ----
-_ABBREV = {"n": "north", "s": "south", "e": "east", "w": "west", "ave": "avenue", "st": "street",
-           "apt": "apartment", "rd": "road", "blvd": "boulevard", "dr": "drive"}
-_NUM = {"zero": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
-        "six": "6", "seven": "7", "eight": "8", "nine": "9"}
 _MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september",
            "october", "november", "december"]
-_MON = "|".join(m[:3] + r"(?:" + m[3:] + r")?" if len(m) > 3 else m for m in _MONTHS)
 
 
 def _tokens(text: str) -> list[str]:
@@ -114,56 +108,6 @@ def _tokens(text: str) -> list[str]:
 
 def _norm(text: str) -> str:
     return " ".join(_tokens(text))
-
-
-def _words(text: str) -> list[str]:
-    """Word tokens for free-text matching: abbreviations expanded, plural 's' dropped."""
-    out = [_ABBREV.get(t, t) for t in _tokens(text)]
-    return [t[:-1] if len(t) > 4 and t.endswith("s") else t for t in out]
-
-
-def spoken_chars(text: str) -> str:
-    return "".join(_char_tokens(text)).upper()
-
-
-def _char_tokens(text: str) -> list[str]:
-    t = re.sub(r"\b([a-z0-9])\s+as in\s+[a-z]+", r"\1", text.lower())
-    return [_NUM.get(w, w) for w in _tokens(t)]
-
-
-def _runs(text: str) -> list[str]:
-    """Runs of 2+ single characters ("seven two" -> "72"): a partial reading of a code."""
-    runs, cur = [], ""
-    for t in _char_tokens(text) + [""]:
-        if len(t) == 1:
-            cur += t
-        else:
-            if len(cur) >= 2:
-                runs.append(cur.upper())
-            cur = ""
-    return runs
-
-
-def _dates(text: str) -> set[str]:
-    t = text.lower()
-    out = set()
-    pats = [(rf"\b({_MON})\.? (\d{{1,2}})(?:st|nd|rd|th)?,? (\d{{4}})\b", "mdy"),
-            (rf"\b(\d{{1,2}})(?:st|nd|rd|th)? (?:of )?({_MON})\.?,? (\d{{4}})\b", "dmy"),
-            (r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b", "num")]
-    for pat, kind in pats:
-        for m in re.finditer(pat, t):
-            a, b, y = m.groups()
-            try:
-                if kind == "num":
-                    mo, d = int(a), int(b)
-                else:
-                    mo_s, d_s = (a, b) if kind == "mdy" else (b, a)
-                    mo = next(i for i, n in enumerate(_MONTHS, 1) if n.startswith(mo_s[:3]))
-                    d = int(d_s)
-                out.add(date(int(y), mo, d).isoformat())
-            except ValueError:
-                pass
-    return out
 
 
 def _has_quote(text: str, quote: str) -> bool:
@@ -184,27 +128,6 @@ def coerce(spec, v):   # spec: a fields.FieldSpec
         return _TYPES[spec.value_type].validate_python(v, strict=True)
     except ValidationError:
         raise ValueError(f"{spec.name} needs {_SHAPES[spec.value_type]}") from None
-
-
-def _sup_code(value: str, quote: str) -> bool:
-    return value in spoken_chars(quote)
-
-
-def _patches_readback(field: str, value: str, readback: dict | None, quote: str) -> bool:
-    """A correction right after a read-back may say only the changed end ("it ends in seven two").
-    The read-back supplies the rest, so the value must be the read-back value with exactly that end
-    replaced: the fragment can't carry a whole code on its own."""
-    if not readback or field not in readback:
-        return False
-    old = normalize(field, readback[field])
-    return len(old) == len(value) and any(
-        (value.endswith(r) and old[:-len(r)] == value[:-len(r)]) or
-        (value.startswith(r) and old[len(r):] == value[len(r):]) for r in _runs(quote))
-
-
-def _sup_text(value: str, quote: str) -> bool:
-    v, q = _words(value), set(_words(quote))
-    return bool(v) and sum(w in q for w in v) / len(v) >= 0.6
 
 
 # ---- Evidence check ----
@@ -238,10 +161,6 @@ def check_evidence(spec, value: Any, ev: list, transcript: list, readbacks: dict
             q = turns.get(e.question_turn)
             if not q or q[1] != "agent" or q[0] != them[0] - 1:
                 probs.append(f"{e.question_turn} must be the agent turn directly before {e.them_turn}")
-        if value is not None and spec.supports and not spec.supports(value, e.quote) and not (
-                spec.supports is _sup_code and e.kind == "answered"
-                and _patches_readback(spec.name, value, readbacks.get(e.question_turn), e.quote)):
-            probs.append(f"the quote does not carry the value '{value}'")
     if spec.min_evidence == "own_words" and not any(e.kind != "confirmed" for e in ev):
         probs.append(f"{spec.name} needs the person's own words, not only a yes to a read-back")
     # consent is asked, not inferred: a cost worry or a volunteered remark is not an answer to "may we send it?"
@@ -293,6 +212,4 @@ def normalize(field: str, value):
         return re.sub(r"\D", "", value)
     if field in ("mbi", "zip", "will_bill_hcpcs"):
         return re.sub(r"[^A-Za-z0-9]", "", value).upper()
-    if field == "dob":
-        return next(iter(_dates(value)), value.strip())
-    return " ".join(_ABBREV.get(t, t) for t in _tokens(value))
+    return _norm(value)   # text: lowercase words, no punctuation ("3150 N. Sheffield Ave." = "3150 n sheffield ave")
