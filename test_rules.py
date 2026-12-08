@@ -2,7 +2,7 @@
 from rules import (MAX_MILES, DeliveryReply, HandoffCall, SignedOrder, SupplierCall,
                    delivery_outcome, handoff_outcome,
                    load_suppliers, miles, patient_cost, pick_primary, qualify, rank_suppliers,
-                   sms_draft_ok, validate_order)
+                   validate_order)
 
 PATIENT = {"name": "Eleanor Martinez", "mbi": "1EG4-TE5-MK72"}
 
@@ -38,26 +38,23 @@ assert qualify(sc(serves_patient_zip=None))[0] == "incomplete"   # unknown != ye
 assert pick_primary([{"delivery_days": 3, "miles": 1}, {"delivery_days": 2, "miles": 5}])["delivery_days"] == 2
 
 V = lambda o, item="K0001": validate_order(o, PATIENT, item)
-assert V(order()) == []
-assert any("K0003" in p for p in V(order(hcpcs_code="K0003")))
-assert V(order(signature_present=False)) == ["practitioner signature missing"]
-assert V(order(mbi="9XX9-XX9-XX99")) == ["MBI doesn't match patient record"]
+assert V(order()) == {}
+assert list(V(order(hcpcs_code="K0003"))) == ["hcpcs_mismatch"] and "K0003" in V(order(hcpcs_code="K0003"))["hcpcs_mismatch"]
+assert list(V(order(signature_present=False))) == ["missing_signature"]
+assert list(V(order(mbi="9XX9-XX9-XX99"))) == ["mbi_mismatch"]
 # CMS: patient name OR MBI, practitioner name OR NPI
-assert V(order(mbi=None)) == [] and V(order(practitioner_npi=None)) == []
-assert V(order(mbi=None, patient_name=None)) == ["missing patient name and MBI (needs one)"]
+assert V(order(mbi=None)) == {} and V(order(practitioner_npi=None)) == {}
+assert list(V(order(mbi=None, patient_name=None))) == ["missing_patient_id"]
 
 # description is what CMS needs; it must match, and a code (if any) must agree with it
-assert V(order(hcpcs_code=None)) == []
-assert V(order(item_description="Walker", described_item="E0135"))
-assert V(order(item_description="Walker", described_item="E0135", hcpcs_code=None))
+assert V(order(hcpcs_code=None)) == {}
+assert "item_mismatch" in V(order(item_description="Walker", described_item="E0135"))
+assert list(V(order(item_description="Walker", described_item="E0135", hcpcs_code=None))) == ["item_mismatch"]
 # nothing is wheelchair-specific: the same rules check a CPAP case
 cpap = order(item_description="CPAP device", described_item="E0601", hcpcs_code="E0601")
-assert V(cpap, "E0601") == [] and V(cpap)   # right for a CPAP case, wrong for a K0001 case
+assert V(cpap, "E0601") == {} and V(cpap)   # right for a CPAP case, wrong for a K0001 case
 
 assert "20%" in patient_cost() and "$283" in patient_cost()
-assert sms_draft_ok("Your wheelchair from Belmont is booked for Thursday, December 10.")
-assert not sms_draft_ok("Medicare covers 100%. Your monthly payment is $283.00.")
-assert not sms_draft_ok("Good news, the chair is free for you!")
 print("rules: all checks pass")
 
 dr = lambda **kw: DeliveryReply(**{**dict(received=True, item_looks_right=True, wants_help=False), **kw})

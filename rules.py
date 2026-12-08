@@ -9,7 +9,6 @@ functions decide what those facts mean.
 import csv
 import math
 import os
-import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -92,6 +91,13 @@ class PcpCall(_CallFacts):
     contact_name: str | None
     fax_number: str | None
     promised_within_days: int | None
+    # asked for only when the patient couldn't give them; the engine parses what comes back
+    patient_mbi: str | None = Field(description=(
+        "The patient's Medicare number, only if the office read it from the chart on this call. "
+        "Null otherwise."))
+    patient_dob: str | None = Field(description=(
+        "The patient's date of birth, only if the office read it from the chart on this call. "
+        "Null otherwise."))
 
 
 class SignedOrder(_Strict):
@@ -227,29 +233,30 @@ def validate_order(order: SignedOrder, patient, item):
     case's item (a CATALOG code).
     CMS accepts a description OR a HCPCS code, so the description is what must match;
     a code, if present, must agree. CMS accepts patient name OR MBI and practitioner name OR
-    NPI, so one of each pair is enough; any that is present must match."""
-    problems = []
+    NPI, so one of each pair is enough; any that is present must match.
+    Returns {problem code: message}; code branches on the codes, people read the messages."""
+    problems = {}
     for field in ("order_date", "item_description", "quantity"):
         if not getattr(order, field):
-            problems.append(f"missing {field}")
+            problems[f"missing_{field}"] = f"missing {field}"
     if not (order.patient_name or order.mbi):
-        problems.append("missing patient name and MBI (needs one)")
+        problems["missing_patient_id"] = "missing patient name and MBI (needs one)"
     if not (order.practitioner_name or order.practitioner_npi):
-        problems.append("missing practitioner name and NPI (needs one)")
+        problems["missing_practitioner_id"] = "missing practitioner name and NPI (needs one)"
     if not order.signature_present:
-        problems.append("practitioner signature missing")
+        problems["missing_signature"] = "practitioner signature missing"
     if order.item_description and order.described_item != item:
-        problems.append(f"item is '{order.item_description}' ({order.described_item}), "
-                        f"expected {CATALOG[item]} ({item})")
+        problems["item_mismatch"] = (f"item is '{order.item_description}' ({order.described_item}), "
+                                     f"expected {CATALOG[item]} ({item})")
     if order.hcpcs_code and order.hcpcs_code.upper() != item:
-        problems.append(f"HCPCS is {order.hcpcs_code}, expected {item} ({CATALOG[item]})")
+        problems["hcpcs_mismatch"] = f"HCPCS is {order.hcpcs_code}, expected {item} ({CATALOG[item]})"
     if order.patient_name and order.patient_name.lower() != patient["name"].lower():
-        problems.append(f"patient name '{order.patient_name}' doesn't match '{patient['name']}'")
+        problems["patient_name_mismatch"] = f"patient name '{order.patient_name}' doesn't match '{patient['name']}'"
     norm = lambda s: (s or "").replace("-", "").upper()
     if order.mbi and patient.get("mbi") and norm(order.mbi) != norm(patient["mbi"]):
-        problems.append("MBI doesn't match patient record")
+        problems["mbi_mismatch"] = "MBI doesn't match patient record"
     if order.quantity not in (None, 1):
-        problems.append(f"quantity {order.quantity}, expected 1")
+        problems["bad_quantity"] = f"quantity {order.quantity}, expected 1"
     return problems
 
 
@@ -276,12 +283,3 @@ def patient_cost():
             "2026), Medicare pays 80% of the approved amount and you pay 20%. We only use a "
             "supplier that accepts Medicare assignment, so it can't charge you more than that, "
             "and it bills Medicare directly.")
-
-
-MONEY = re.compile(r"[$%]|percent|free|cover|owe|pay|cost|charge|bill|price|deductible", re.I)
-
-
-def sms_draft_ok(draft):
-    """LLM SMS drafts carry logistics only. Any money talk is rejected; the cost sentence
-    is appended verbatim from patient_cost(), so the LLM never phrases what the patient owes."""
-    return len(draft) <= 200 and not MONEY.search(draft)

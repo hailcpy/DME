@@ -21,6 +21,23 @@ Needs [uv](https://docs.astral.sh/uv/) and an Anthropic API key. Copy `.env.exam
 cp .env.example .env
 ```
 
+To use an existing AWS profile with Bedrock, set these in `.env` instead of an Anthropic key:
+
+```dotenv
+DME_PROVIDER=bedrock
+BEDROCK_AWS_REGION=us-west-2
+BEDROCK_AWS_PROFILE=development
+```
+
+Choose a region where your account can use the configured models. Remove any old
+`BEDROCK_AWS_ACCESS_KEY_ID`, `BEDROCK_AWS_SECRET_ACCESS_KEY`, and
+`BEDROCK_AWS_SESSION_TOKEN` values when using a profile. Verify your login with
+`aws sts get-caller-identity --profile development`; if it has expired, log in again
+using the method configured for that profile (for IAM Identity Center, `aws sso login --profile development`).
+The Bedrock Runtime uses US cross-region inference profiles by default. Set
+`BEDROCK_INFERENCE_PREFIX` to a supported geography such as `eu`, or `global`, when appropriate;
+you can also supply a complete inference profile ID in the model overrides.
+
 ```bash
 uv run --env-file .env run.py                          # default: every failure mode, ends DELIVERED
 ```
@@ -39,6 +56,16 @@ uv run --env-file .env run.py --scenario patient_waits   # Eleanor wants a cost 
 
 ```bash
 uv run --with pydantic test_rules.py   # deterministic rule checks, no key needed
+uv run --with pydantic test_facts.py   # intake fact checks: evidence, gates, compare, policy
+uv run test_engine_offline.py          # whole cases through the engine with scripted fakes, no key
+```
+
+`test_engine_offline.py` tests the engine's decisions given what the calls established, including
+the agent and the reviewer disagreeing in each direction. It does not test whether an LLM reads a
+call correctly: its fakes return the truth `world.py` wrote next to each persona.
+
+```bash
+uv run --env-file .env test_review.py  # the intake reviewer on dev and held-out cases, live calls
 ```
 
 ```bash
@@ -46,8 +73,7 @@ uv run --env-file .env test_extract.py   # extraction regression on real transcr
 ```
 
 Every run ends with a run report: PASS/FAIL against what the scenario must end in (`EXPECT` in
-`run.py`: an outcome and, for escalations, a code), plus calls by party, no-answers, supplier outcomes, human tasks, SMS drafts the guard
-rejected, calls that hit the turn limit, and LLM requests and tokens per model (uncached input, cache writes, cache reads, output). A FAIL exits 1.
+`run.py`: an outcome and, for escalations, a code), plus calls by party, no-answers, supplier outcomes, human tasks, calls that hit the turn limit, and LLM requests and tokens per model (uncached input, cache writes, cache reads, output). A FAIL exits 1.
 
 `test_extract.py` replays transcripts from `regression/extract_cases.json`, each one a live call
 that once extracted wrong, and checks only the fields that mattered, 3 runs per case. Add a
@@ -65,7 +91,7 @@ after another). `DME_SIM_MODEL=claude-haiku-5-5` makes it faster; `pcp_refuses` 
 
 Models (override in `.env`): `DME_VOICE_MODEL` (default `claude-haiku-5-5`) is our side of
 each call, where speed matters more than depth. `DME_MODEL` (default `claude-opus-5-5`) does
-everything that decides facts: extraction, SMS drafts, the escalation note. `DME_SIM_MODEL`
+everything that decides facts: extraction, the intake review, the escalation note. `DME_SIM_MODEL`
 (default `claude-sonnet-5-5`) plays the mocked people: it only has to stay in character, so it
 isn't Opus. Set it to `claude-haiku-5-5` for a faster, cheaper demo run. Only phone calls use
 prompt caching (each turn re-reads the earlier ones); one-shot calls like extraction don't,
@@ -76,7 +102,7 @@ since a cache write that nobody reads costs more than no cache.
 ```
 run.py    case engine: event queue + simulated clock; handlers; every commitment gets a deadline event
 rules.py  deterministic: item catalog, supplier ranking, qualification, order validation, match gate, cost, thresholds
-llm.py    the only place Claude is called: phone conversations, extraction, patient SMS, escalation note
+llm.py    the only place Claude is called: phone conversations, extraction, the intake review, escalation note
 world.py  MOCK: who picks up, LLM personas for supplier/PCP/patient, fax machine, delivery
 ```
 
@@ -88,8 +114,8 @@ hand-off note for a human.
 
 **Where it's kept out:** state transitions, whether a supplier qualifies, whether an order is
 billable, what the patient owes, which supplier is primary, and when to escalate. The LLM can
-set `needs_human`; a rule decides what happens next. Patient SMS drafts carry logistics only:
-a guard rejects any money talk, and the cost sentence is appended verbatim from `rules.py`.
+set `needs_human`; a rule decides what happens next. Patient texts are code
+templates, not LLM drafts, and the cost sentence is appended verbatim from `rules.py`.
 The prefilled order is a template, not generated text.
 
 ## What the default scenario exercises

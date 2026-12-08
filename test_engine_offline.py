@@ -1,0 +1,329 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["anthropic[bedrock]>=2.14"]
+# ///
+"""Whole cases through the real engine, rules and facts, with scripted fakes (no network, no key):
+
+    uv run test_engine_offline.py
+
+What this tests: the engine's decisions (gates, merges, retries, escalations) given what the calls
+established. What it doesn't: whether an LLM reads a call correctly. That is test_review.py and
+test_extract.py, live.
+
+- The fake patient call drives a real facts.IntakeSession with scripted turns and tool calls (real turn
+  ids, so the evidence checks run). Which script runs comes from World.last, never from persona text.
+- The fake reviewer is built from the same script but not from what the agent recorded, and its reading
+  goes through the same check_slots as the real one. Knobs make either side get something wrong, so the
+  agent-vs-reviewer layer is exercised from both directions.
+- The other calls return the truth world.py wrote next to each persona (World.last says which one).
+  The signed order is parsed from the fax template, a stand-in for OCR of a fixed form.
+"""
+import contextlib
+import io
+import os
+import re
+import sys
+import traceback
+
+os.environ["ANTHROPIC_API_KEY"] = "test"   # llm builds its client on import; nothing is ever sent
+os.environ.pop("DME_PROVIDER", None)
+
+import facts  # noqa: E402
+import llm  # noqa: E402
+import rules  # noqa: E402
+import run  # noqa: E402
+import world  # noqa: E402
+from world import World  # noqa: E402
+
+# what a test wants to go wrong on the next call: agent_ignores_correction, review_dispute_mbi,
+# review_wait, review_concern, review_representative, review_misses_zip, review_bad_dob_quote
+KNOBS = set()
+W = None        # the current case's world
+HEARD = {}      # what an independent reader of the last call would report: field -> Slot
+
+
+# ---- the fake patient call: real session, scripted turns ----
+def ask(s, q, a):
+    return s.add_turn("agent", q), s.add_turn("them", a)
+
+
+def both(s, field, status, value, ev, agent=True, **kw):
+    """The agent records it (unless a knob says it missed it); the reviewer's reading is built separately."""
+    HEARD[field] = facts.slot_from_flat(dict(status=status, value=value, evidence=ev, **kw))
+    return s.record(field, status, value, ev, **kw) if agent else "ok"
+
+
+def said(s, field, value, tq, ta, quote, status="collected", **kw):
+    return both(s, field, status, value, dict(kind="answered", question_turn=tq, them_turn=ta, quote=quote), **kw)
+
+
+def ok(r):
+    assert r == "ok", r
+
+
+def finish(s):
+    for _ in range(2):   # the second round only if a correction changed something
+        line, _ = s.readback()
+        if not line:
+            break
+        rb = s.transcript[-1][0]
+        rb_fields = list(s.readbacks[rb])
+        t = s.add_turn("them", "Yes, that's all correct.")
+        for f in rb_fields:
+            ok(s.record(f, "collected", s.slots[f].value, dict(kind="confirmed", readback_turn=rb, them_turn=t)))
+    assert s.end_call("goodbye") == "ended", s.end_call("goodbye")
+    s.add_turn("agent", "Thank you, goodbye.")
+
+
+GO_Q = ("We'll send your order to a Medicare supplier next. Is that OK, or would you like to talk with "
+        "someone on your care team first?")
+GREET = "Hello, this is an automated assistant for Eleanor Martinez's care team. Am I speaking with Eleanor Martinez?"
+KIND = {"son": "son", "patient_waits": "waits", "patient_corrects": "corrects",
+        "patient_garbled_mbi": "garbled", "patient_no_card": "no_card"}
+
+
+def fake_intake_call(s, persona, on_line=None):
+    HEARD.clear()
+    kind = KIND.get(W.last[1], W.last[1] if isinstance(W, Scripted) else "default")
+    s.add_turn("them", "Hello?")
+    if kind == "wrong":
+        tq, ta = ask(s, GREET, "Eleanor? No, nobody here by that name, wrong number.")
+        ok(said(s, "identity", {"who": "wrong_person"}, tq, ta, "wrong number"))
+        assert s.end_call("wrong_person") == "ended"
+        return s.result()
+    if kind == "son":
+        tq, ta = ask(s, GREET, "No, this is her son Mark. She's napping, but I can give you whatever you need.")
+        ok(said(s, "identity", {"who": "representative", "name": "Mark", "relation": "son"}, tq, ta, "this is her son Mark"))
+        line = "Her Medicare number is one E G four T E five M K seven two."
+        t = s.add_turn("them", line)
+        # the agent can't record it (not authorised); a reviewer reading the transcript would still see it
+        r = both(s, "mbi", "collected", "1EG4TE5MK72", dict(kind="stated", them_turn=t, quote=line))
+        assert r.startswith("rejected: not authorised"), r
+        assert "wheelchair" not in s.case_details()             # nor share anything
+        tq, ta = ask(s, "Thanks. When is the best time to reach her?", "Afternoons are best.")
+        ok(said(s, "best_time", "afternoons", tq, ta, "Afternoons are best"))
+        assert s.end_call("goodbye") == "ended"
+        s.add_turn("agent", "Thank you, goodbye.")
+        return s.result()
+    tq, ta = ask(s, GREET, "Yes, this is Eleanor.")
+    ok(said(s, "identity", {"who": "self"}, tq, ta, "this is Eleanor"))
+    first_mbi = "one E G four T E five M K two seven" if kind == "corrects" else "one E G four T E five M K seven two"
+    steps = [
+        ("street_address", "3150 North Sheffield Avenue, Apartment 2B", "What is your street address?",
+         "It's 3150 North Sheffield Avenue, apartment 2B.", "3150 North Sheffield Avenue, apartment 2B"),
+        ("zip", "60657", "And the zip code?", "Six zero six five seven.", "Six zero six five seven"),
+        ("mbi", "1EG4TE5MK27" if kind == "corrects" else "1EG4TE5MK72", "What is your Medicare number?", first_mbi, first_mbi),
+        ("dob", "1954-03-14", "What is your date of birth?", "March 14th, 1954.", "March 14th, 1954"),
+        ("ok_to_text", True, "Is it OK to text you updates?", "Texts are fine.", "Texts are fine"),
+        ("best_time", "mornings", "When is the best time to reach you?", "Mornings are best.", "Mornings are best"),
+        ("understands_cost_share", True, "Does that make sense about what you'll pay?", "Yes, that makes sense.",
+         "Yes, that makes sense"),
+        ("go_ahead", {"decision": "yes"}, GO_Q, "That's fine, go ahead.", "That's fine, go ahead"),
+    ]
+    for f, v, q, a, quote in steps:
+        if s.ask_only is not None and f not in s.ask_only:
+            continue
+        if f == "mbi" and kind == "garbled":   # 10 characters: rejected, then spelled out
+            tq, ta = ask(s, q, "one E G four T E M K seven two")
+            r = s.record(f, "collected", "1EG4TEMK72", dict(kind="answered", question_turn=tq, them_turn=ta,
+                                                             quote="one E G four T E M K seven two"))
+            assert r.startswith("rejected") and "attempt 1 of 3" in r, r
+            q, a = "Sorry, could you spell your Medicare number one character at a time?", "one E G four T E five M K seven two"
+        if f == "mbi" and kind == "no_card":
+            tq, ta = ask(s, q, "I don't have the card, it's in the other room.")
+            ok(said(s, f, None, tq, ta, "I don't have the card", status="unknown"))
+            continue
+        if f == "go_ahead" and kind == "waits":
+            tq, ta = ask(s, q, "I'd rather talk to someone on my care team first.")
+            ok(said(s, f, {"decision": "wait", "waiting_for": "talk to someone on my care team first"}, tq, ta,
+                    "talk to someone on my care team first"))
+            continue
+        if f == "go_ahead" and kind == "no_go_ahead":   # not a yes and not a no: silence is not consent
+            tq, ta = ask(s, q, "I'm not sure yet, can you ask me tomorrow?")
+            ok(said(s, f, None, tq, ta, "ask me tomorrow", status="callback", said="ask me tomorrow", ask_for="Eleanor"))
+            continue
+        tq, ta = ask(s, q, a)
+        if f == "dob" and "review_bad_dob_quote" in KNOBS:   # the reviewer cites words that aren't in the turn
+            ok(s.record(f, "collected", v, dict(kind="answered", question_turn=tq, them_turn=ta, quote=quote)))
+            HEARD[f] = facts.slot_from_flat(dict(status="collected", value=v, evidence=dict(
+                kind="answered", question_turn=tq, them_turn=ta, quote="born in the spring of 1954")))
+            continue
+        ok(said(s, f, v, tq, ta, quote))
+    if kind == "corrects":
+        line, _ = s.readback()
+        rb = s.transcript[-1][0]
+        t = s.add_turn("them", "No wait, it ends in seven two, not two seven.")
+        assert "M K 2 7" in line
+        ok(both(s, "mbi", "collected", "1EG4TE5MK72",
+                dict(kind="answered", question_turn=rb, them_turn=t, quote="it ends in seven two"),
+                agent="agent_ignores_correction" not in KNOBS))
+        if "agent_ignores_correction" not in KNOBS:
+            assert s.stats["readback_corrections"] == 1
+    finish(s)
+    return s.result()
+
+
+def fake_review(result, context, patient=None):
+    slots, concerns = dict(HEARD), []
+    if "review_dispute_mbi" in KNOBS:   # heard the last two digits the other way round
+        slots["mbi"] = slots["mbi"].model_copy(update={"value": "1EG4TE5MK27"})
+    if "review_wait" in KNOBS:          # read "That's fine, go ahead" as wanting to wait
+        slots["go_ahead"] = slots["go_ahead"].model_copy(update={"value": facts.GoAhead(
+            decision="wait", waiting_for="to think it over")})
+    if "review_representative" in KNOBS:
+        slots["identity"] = slots["identity"].model_copy(update={"value": facts.Identity(
+            who="representative", name="Rosa", relation="neighbor")})
+    if "review_misses_zip" in KNOBS:
+        slots.pop("zip", None)
+    if "review_concern" in KNOBS:
+        concerns.append("she said she has been falling again this week")
+    checked, rejected = facts.check_slots(slots, result.transcript, result.readbacks, patient or {})
+    return facts.Review({f: checked.get(f) for f in facts.PATIENT_FIELDS}, concerns, [], rejected)
+
+
+# ---- the other calls: the truth world.py wrote for the persona that was used ----
+def fake_phone_call(goal, facts_, persona, on_line=None, max_turns=8):
+    return [("agent", goal), ("them", persona)]
+
+
+def fake_extract(text, schema, what):
+    base = dict(followups_promised=[], needs_human=False, needs_human_reason=None)
+    name, last = schema.__name__, W.last
+    if name == "SupplierCall":
+        assert last[0] == "supplier", last
+        truth = (world.SUPPLIERS.get(last[1]) or world._good(last[1], 5, "Sam"))["truth"]
+        return schema(**base, **{k: truth.get(k) for k in schema.model_fields if k not in base})
+    if name == "HandoffCall":
+        _, sup, _, attempt, _ = last
+        s = world.SUPPLIERS.get(sup) or world._good(sup, 5, "Sam")
+        partial = "handoff_first" in s and attempt == 1   # takes the referral and nothing else
+        full = dict(item_in_stock=True, accepts_medicare_assignment=True, will_bill_hcpcs="K0001",
+                    delivery_in_days=s["truth"].get("earliest_delivery_days") or 3,
+                    contact_name=s["truth"].get("contact_name"))
+        return schema(**base, referral_received=True, accepted=True, **(dict.fromkeys(full) if partial else full))
+    if name == "PcpCall":
+        assert last[0] == "pcp", last
+        k = dict(base, clinician_changed_item=None, contact_name="Maria", fax_number="(312) 555-0199",
+                 promised_within_days=None, patient_mbi=None, patient_dob=None)
+        return schema(**(k | world.PCP_TRUTH[last[1]]))
+    if name == "SignedOrder":
+        g = lambda pat: m[1].strip() if (m := re.search(pat, text)) else None
+        desc = g(r"Item: (.*?)\s{2,}HCPCS")
+        return schema(patient_name=g(r"Beneficiary: (.*?)\s{2,}DOB"), mbi=g(r"MBI: (\S+)"),
+                      order_date=g(r"Order date: (\S+)"), item_description=desc,
+                      described_item=next((c for c, d in rules.CATALOG.items() if d == (desc or "").lower()), "other"),
+                      hcpcs_code=g(r"HCPCS: (\w+)"), quantity=int(g(r"Quantity: (\d+)")),
+                      practitioner_name=g(r"Treating practitioner: (.*?)\s{2,}NPI"),
+                      practitioner_npi=g(r"NPI: (\d+)"), signature_present="/s/" in text)
+    if name == "DeliveryReply":
+        assert last[0] == "delivery", last
+        return schema(received=last[1], item_looks_right=True if last[1] else None, wants_help=False)
+    raise AssertionError(f"no fake for {name}")
+
+
+llm.phone_call, llm.extract = fake_phone_call, fake_extract
+llm.intake_call, llm.review = fake_intake_call, fake_review
+llm.escalation_brief = lambda case_json, reason: "(hand-off note)"
+
+
+class Scripted(World):
+    """Same world, but the patient call follows a list of scripts (the last one repeats)."""
+    def __init__(self, *kinds):
+        super().__init__("default")
+        self.kinds = kinds
+
+    def patient_persona(self):
+        self.intake_answered += 1
+        self.last = ("patient", self.kinds[min(self.intake_answered, len(self.kinds)) - 1])
+        return "(scripted)"
+
+
+# ---- the cases ----
+failures = []
+
+
+def go(name, w=None, expect=None, knobs=()):
+    """One whole case, engine output hidden unless it fails. Prints one PASS/FAIL line.
+    Knobs apply to the first intake call only."""
+    global W
+    if expect:
+        run.EXPECT[name] = expect
+    W = w or World(name)
+    KNOBS.update(knobs)
+    first = W.patient_persona
+    W.patient_persona = lambda: (KNOBS.clear() if W.intake_answered else None) or first()
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            eng = run.Engine(W, quiet=True)
+            eng.run()
+            passed = run.report(eng, name)
+    except Exception:
+        out.write(traceback.format_exc())
+        passed = False
+    print(f"{'PASS' if passed else 'FAIL'}  {name}")
+    if not passed:
+        failures.append(name)
+        print("\n".join("      " + l for l in out.getvalue().splitlines()[-40:]))
+    KNOBS.clear()
+
+
+def intake_calls(e):
+    return [t for t in e.case["transcripts"] if t["with"].startswith("patient")]
+
+
+def from_chart(field, value):
+    """The field ended up from the PCP chart, after the patient's reading was disputed or missing."""
+    def chk(e):
+        obs = e.case["facts"].get(f"patient:{field}", [])
+        return [] if facts.resolve(e.case["facts"], f"patient:{field}") == ("value", value) and \
+            any(o["source"] == "pcp" for o in obs) else [f"{field} was not resolved from the chart: {obs}"]
+    return chk
+
+
+def calls(n):
+    return lambda e: [] if len(intake_calls(e)) == n else [f"expected {n} patient calls, got {len(intake_calls(e))}"]
+
+
+def logged(text):
+    return lambda e: [] if any(text in l for l in e.case["timeline"]) else [f"timeline has no {text!r}"]
+
+
+def all_of(*checks):
+    return lambda e: [x for c in checks for x in c(e)]
+
+
+for scenario in list(run.EXPECT):   # the eight scenarios run.py ships with
+    go(scenario)
+
+# ---- agent and reviewer disagree: each direction, each kind of field ----
+# the reviewer mishears the MBI: the field goes to the PCP office's chart, not back to the patient
+go("review_disputes_mbi", Scripted("default"), ("DELIVERED", None, all_of(
+    from_chart("mbi", "1EG4TE5MK72"), calls(1), logged("mbi disputed"))), knobs={"review_dispute_mbi"})
+# the agent misses her correction and keeps the wrong MBI; the reviewer heard it: same safe path
+go("agent_misses_correction", Scripted("corrects"), ("DELIVERED", None, all_of(
+    from_chart("mbi", "1EG4TE5MK72"), calls(1), logged("mbi disputed"))), knobs={"agent_ignores_correction"})
+# either side hearing "wait" holds the order
+go("review_hears_wait", Scripted("default"), ("ESCALATED", "patient_hold"), knobs={"review_wait"})
+# a concern only the reviewer raised still escalates
+go("review_raises_concern", Scripted("default"), ("ESCALATED", "patient_concern"), knobs={"review_concern"})
+# the reviewer thinks someone else answered: nothing from that call is used, a person checks who it was
+go("review_reads_representative", Scripted("default"), ("DELIVERED", None, all_of(
+    calls(2), lambda e: [] if any("may act for" in t for t in e.case["human_tasks"]) else ["no authority task"],
+    lambda e: [] if e.case["facts"]["patient:mbi"][0]["call"] != intake_calls(e)[0]["id"] else
+    ["the MBI was kept from the call the reviewer doubted"])), knobs={"review_representative"})
+# the reviewer has no reading for the zip: not confirmed, so a short call asks only that
+go("review_misses_zip", Scripted("default"), ("DELIVERED", None, all_of(
+    calls(2), logged("asking only: zip"))), knobs={"review_misses_zip"})
+# the reviewer's evidence for the birth date fails the checks: its reading is dropped, the chart answers
+go("review_evidence_rejected", Scripted("default"), ("DELIVERED", None, all_of(
+    from_chart("dob", "1954-03-14"), calls(1), logged("reviewer evidence rejected"))), knobs={"review_bad_dob_quote"})
+
+# ---- who answers, and silence ----
+go("wrong_person_twice", Scripted("wrong"), ("ESCALATED", "patient_wrong_number", all_of(
+    calls(2), lambda e: [] if not e.case["patient"]["mbi"] else ["kept the wrong person's data"])))
+go("go_ahead_missing_callback", Scripted("no_go_ahead", "default"), ("DELIVERED", None, all_of(
+    calls(2), logged("asking only: go_ahead"))))
+
+print(f"\n{len(failures)} failed: {', '.join(failures)}" if failures else "\nall scenarios passed")
+sys.exit(1 if failures else 0)

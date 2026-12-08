@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["anthropic>=2.14"]
+# dependencies = ["anthropic[bedrock]>=2.14"]
 # ///
 """Extraction regression test. Real Claude calls: needs the key, costs a few cents.
 
