@@ -9,7 +9,7 @@
 What this tests: the engine's decisions (gates, merges, retries, escalations) given what the calls
 established. What it doesn't: whether an LLM reads a call correctly. That is test_review.py, live.
 
-- The fake patient, PCP and supplier calls drive a real facts.CallSession with scripted turns and tool calls (real
+- The fake patient, PCP and supplier calls drive a real session.CallSession with scripted turns and tool calls (real
   turn ids, so the evidence checks run). Which script runs comes from World.last, never from persona text.
 - The fake reviewer is built from the same script but not from what the agent recorded, and its reading
   goes through the same check_slots as the real one. Knobs make either side get something wrong, so the
@@ -28,11 +28,14 @@ from datetime import datetime
 os.environ["ANTHROPIC_API_KEY"] = "test"   # llm builds its client on import; nothing is ever sent
 os.environ.pop("DME_PROVIDER", None)
 
-import facts  # noqa: E402
+import engine  # noqa: E402
+import evidence  # noqa: E402
+import policy  # noqa: E402
 import llm  # noqa: E402
 import rules  # noqa: E402
 import run  # noqa: E402
 import world  # noqa: E402
+from fields import HANDOFF_FIELDS, PATIENT_FIELDS, PCP_FIELDS, SUPPLIER_FIELDS  # noqa: E402
 from world import World  # noqa: E402
 
 # what a test wants to go wrong on the next call: agent_ignores_correction, review_dispute_mbi,
@@ -51,7 +54,7 @@ def ask(s, q, a):
 
 def both(s, field, status, value, ev, agent=True, **kw):
     """The agent records it (unless a knob says it missed it); the reviewer's reading is built separately."""
-    HEARD[field] = facts.slot_from_flat(dict(status=status, value=value, evidence=ev, **kw))
+    HEARD[field] = policy.slot_from_flat(dict(status=status, value=value, evidence=ev, **kw))
     return s.record(field, status, value, ev, **kw) if agent else "ok"
 
 
@@ -147,7 +150,7 @@ def fake_intake_call(s, persona, on_line=None):
         tq, ta = ask(s, q, a)
         if f == "dob" and "review_bad_dob_quote" in KNOBS:   # the reviewer cites words that aren't in the turn
             ok(s.record(f, "collected", v, dict(kind="answered", question_turn=tq, them_turn=ta, quote=quote)))
-            HEARD[f] = facts.slot_from_flat(dict(status="collected", value=v, evidence=dict(
+            HEARD[f] = policy.slot_from_flat(dict(status="collected", value=v, evidence=dict(
                 kind="answered", question_turn=tq, them_turn=ta, quote="born in the spring of 1954")))
             continue
         ok(said(s, f, v, tq, ta, quote))
@@ -165,22 +168,22 @@ def fake_intake_call(s, persona, on_line=None):
     return s.result()
 
 
-def fake_review(result, context, patient=None, fields=facts.PATIENT_FIELDS, scope=None, examples=None):
+def fake_review(result, context, fields=PATIENT_FIELDS, scope=None, examples=None):
     slots, concerns = dict(HEARD), []
-    if fields is facts.SUPPLIER_FIELDS or fields is facts.HANDOFF_FIELDS:   # each knob fires once
-        for knob, kind, f, v, quote in (("supplier_review_no_stock", facts.SUPPLIER_FIELDS, "item_in_stock", False, None),
-                                        ("handoff_review_days", facts.HANDOFF_FIELDS, "delivery_in_days", 4, None),
-                                        ("handoff_review_code", facts.HANDOFF_FIELDS, "will_bill_hcpcs", "K0003",
+    if fields is SUPPLIER_FIELDS or fields is HANDOFF_FIELDS:   # each knob fires once
+        for knob, kind, f, v, quote in (("supplier_review_no_stock", SUPPLIER_FIELDS, "item_in_stock", False, None),
+                                        ("handoff_review_days", HANDOFF_FIELDS, "delivery_in_days", 4, None),
+                                        ("handoff_review_code", HANDOFF_FIELDS, "will_bill_hcpcs", "K0003",
                                          "K zero zero zero three")):
             if knob in KNOBS and fields is kind and f in slots and slots[f].status == "collected" \
                     and slots[f].value != v:
                 KNOBS.discard(knob)
                 ev = slots[f].evidence[0].model_copy(update={"quote": quote} if quote else {})
                 slots[f] = slots[f].model_copy(update={"value": v, "evidence": [ev]})
-    elif fields is facts.PCP_FIELDS:   # each knob fires once, on the call that has the field
+    elif fields is PCP_FIELDS:   # each knob fires once, on the call that has the field
         if "clinician_intent" in slots and "pcp_review_intent_unknown" in KNOBS:
             KNOBS.discard("pcp_review_intent_unknown")   # read the office's answer as not clear
-            slots["clinician_intent"] = facts.Unknown(status="unknown", evidence=slots["clinician_intent"].evidence)
+            slots["clinician_intent"] = evidence.Unknown(status="unknown", evidence=slots["clinician_intent"].evidence)
         if "fax_number" in slots and "pcp_review_fax_differs" in KNOBS:
             KNOBS.discard("pcp_review_fax_differs")      # heard the last digit differently
             slots["fax_number"] = slots["fax_number"].model_copy(update={"value": "3125550198"})
@@ -188,17 +191,17 @@ def fake_review(result, context, patient=None, fields=facts.PATIENT_FIELDS, scop
         if "review_dispute_mbi" in KNOBS:   # heard the last two digits the other way round
             slots["mbi"] = slots["mbi"].model_copy(update={"value": "1EG4TE5MK27"})
         if "review_wait" in KNOBS:          # read "That's fine, go ahead" as wanting to wait
-            slots["go_ahead"] = slots["go_ahead"].model_copy(update={"value": facts.GoAhead(
+            slots["go_ahead"] = slots["go_ahead"].model_copy(update={"value": evidence.GoAhead(
                 decision="wait", waiting_for="to think it over")})
         if "review_representative" in KNOBS:
-            slots["identity"] = slots["identity"].model_copy(update={"value": facts.Identity(
+            slots["identity"] = slots["identity"].model_copy(update={"value": evidence.Identity(
                 who="representative", name="Rosa", relation="neighbor")})
         if "review_misses_zip" in KNOBS:
             slots.pop("zip", None)
         if "review_concern" in KNOBS:
             concerns.append("she said she has been falling again this week")
-    checked, rejected = facts.check_slots(slots, result.transcript, result.readbacks, patient or {}, fields)
-    return facts.Review({f: checked.get(f) for f in fields}, concerns, [], rejected)
+    checked, rejected = policy.check_slots(slots, result.transcript, result.readbacks, fields)
+    return policy.Review({f: checked.get(f) for f in fields}, concerns, [], rejected)
 
 
 # ---- the fake PCP call: the same session, no identity gate; what is asked comes from session.required() ----
@@ -372,7 +375,7 @@ def go(name, w=None, expect=None, knobs=()):
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
-            eng = run.Engine(W, quiet=True)
+            eng = engine.Engine(W, quiet=True)
             eng.run()
             passed = run.report(eng, name)
     except Exception:
@@ -393,7 +396,7 @@ def from_chart(field, value):
     """The field ended up from the PCP chart, after the patient's reading was disputed or missing."""
     def chk(e):
         obs = e.case["facts"].get(f"patient:{field}", [])
-        return [] if facts.resolve(e.case["facts"], f"patient:{field}") == ("value", value) and \
+        return [] if policy.resolve(e.case["facts"], f"patient:{field}") == ("value", value) and \
             any(o["source"] == "pcp" for o in obs) else [f"{field} was not resolved from the chart: {obs}"]
     return chk
 
@@ -410,7 +413,7 @@ def first_booking_is_on(days):
     """The first hand-off that booked delivery did so `days` business days after its call."""
     def chk(e):
         t = next(t for t in e.case["transcripts"] if "(hand-off" in t["with"])
-        want = run.bdays(datetime.fromisoformat(t["at"]), days)
+        want = engine.bdays(datetime.fromisoformat(t["at"]), days)
         return [] if f"set to arrive by {want:%A %B %d}" in "\n".join(e.case["timeline"]) else [
             f"no text promised {want:%A %B %d}"]
     return chk

@@ -1,9 +1,12 @@
-"""Checks for facts.py (no API key needed): uv run --with pydantic test_facts.py"""
+"""Checks for evidence.py, fields.py, policy.py and session.py (no API key needed): uv run --with pydantic test_facts.py"""
 import json
 
-from facts import (PATIENT_FIELDS as PF, PCP_FIELDS, SUPPLIER_FIELDS, HANDOFF_FIELDS, QUALIFY_REQUIRED, HANDOFF_REQUIRED, _readback_part, pcp_required, Answered, Callback, Collected, Confirmed, Declined, GoAhead, Identity, CallSession, Review, Stated,
-                   Unknown, Unverified, apply_policy, check_evidence, check_slots, coerce, compare, normalize,
-                   observe, patient_updates, resolve, slot_from_flat, spoken_chars)
+from evidence import (Answered, Callback, Collected, Confirmed, Declined, GoAhead, Identity, Stated, Unknown, Unverified,
+                      check_evidence, coerce, normalize, spoken_chars)
+from fields import (PATIENT_FIELDS as PF, PCP_FIELDS, SUPPLIER_FIELDS, HANDOFF_FIELDS, QUALIFY_REQUIRED, HANDOFF_REQUIRED,
+                    pcp_required)
+from policy import Review, apply_policy, check_slots, compare, observe, patient_updates, resolve, slot_from_flat
+from session import CallSession, _readback_part
 
 PAT = {"name": "Eleanor Martinez", "age": 72}
 DISCLOSE = "Item: standard manual wheelchair, from Dr. Chen at Sunrise Family Medicine. You pay 20% after the deductible."
@@ -549,7 +552,7 @@ for broken in ({**flat, "value": None}, {**flat, "evidence_kind": "answered", "q
     bad(slot_from_flat, broken)
 slots = {"mbi": sl, "zip": slot_from_flat({**flat, "value": "60657", "quote": "I don't know"}), "dob": None,
          "ok_to_text": slot_from_flat({**flat, "value": "maybe", "quote": "x"})}
-ok, why = check_slots(slots, TR, RB, PAT)
+ok, why = check_slots(slots, TR, RB)
 assert ok["mbi"].value == "1EG4TE5MK72" and ok["zip"] is None and ok["dob"] is None and ok["ok_to_text"] is None
 assert len(why) == 3 and why[0].startswith("zip:") and why[-1].startswith("ok_to_text:")
 assert Review(ok, [], []).slots is ok
@@ -738,7 +741,7 @@ print("supplier calls: ok")
 print("facts: all checks pass")
 
 # ---- documents: each fax field cites its text; code checks the quote is there and carries the value ----
-from facts import check_document  # noqa: E402
+from evidence import check_document  # noqa: E402
 from world import ORDER_DOC  # noqa: E402
 DOC = ORDER_DOC.format(date="12/02/2026", item="Standard manual wheelchair", code="K0001")
 V = dict(patient_name="Eleanor Martinez", mbi="1EG4-TE5-MK72", order_date="12/02/2026",

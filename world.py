@@ -140,7 +140,6 @@ class World:
     def __init__(self, scenario="default"):
         self.scenario = scenario
         self._pickup_count = {}
-        self.pcp_calls = 0
         self.faxes_sent = 0
         self.fax_inbox = []
         self.cancelled = set()
@@ -182,7 +181,6 @@ class World:
         return base
 
     def pcp_persona(self, purpose):
-        self.pcp_calls += 1
         kind = ("refuses" if self.scenario == "pcp_refuses" else
                 "changes_item" if self.scenario == "pcp_changes_item" and purpose == "correction" else
                 "hedges" if self.scenario == "pcp_hedges" and purpose == "correction" else purpose)

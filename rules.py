@@ -53,7 +53,7 @@ ZIP_LATLON = {
 }
 
 
-# ---- Typed facts the LLM extracts from faxes and SMS. (Calls record theirs through facts.py.) ----
+# ---- Typed facts the LLM extracts from faxes and SMS. (Calls record theirs through session.py.) ----
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -110,7 +110,7 @@ def rank_suppliers(suppliers, patient_zip):
 
 
 def qualify(f: dict):
-    """f: the final qualify-call values (facts.SUPPLIER_FIELDS), None = not established.
+    """f: the final qualify-call values (fields.SUPPLIER_FIELDS), None = not established.
     -> ("qualified" | "disqualified" | "slow" | "incomplete", reason)"""
     if f["takes_new_medicare"] is False or f["accepts_assignment"] is False:
         return "disqualified", "not taking new Medicare patients, or won't accept assignment"
@@ -131,7 +131,7 @@ def qualify(f: dict):
 
 
 def handoff_outcome(f: dict, item):
-    """f: the final hand-off values (facts.HANDOFF_FIELDS).
+    """f: the final hand-off values (fields.HANDOFF_FIELDS).
     -> ("booked" | "pending" | "missing" | "slow" | "failed", reason). The hand-off re-confirms
     everything qualification found, because a warm backup's answers may be days old."""
     billed = (f["will_bill_hcpcs"] or "").upper() or None

@@ -21,28 +21,30 @@ import os
 import sys
 from collections import Counter
 
-import facts
 import llm
+from fields import HANDOFF_FIELDS, PATIENT_FIELDS, PCP_FIELDS, SUPPLIER_FIELDS
+from prompts import INTAKE_EXAMPLES, INTAKE_SCOPE, PCP_EXAMPLES, PCP_SCOPE, SUPPLIER_EXAMPLES, SUPPLIER_SCOPE
+from session import CallResult, CallSession
 
 RUNS = int(sys.argv[1]) if len(sys.argv) > 1 else 3
 _load = lambda f: json.load(open(os.path.join(os.path.dirname(__file__), "regression", f)))
 CASES = ([dict(c, call="patient") for c in _load("review_cases.json")]
          + [dict(c, call="pcp") for c in _load("pcp_review_cases.json")] + _load("supplier_review_cases.json"))
-KINDS = {"patient": (facts.PATIENT_FIELDS, llm.INTAKE_SCOPE, llm.INTAKE_EXAMPLES),   # kind -> fields, scope, examples
-         "pcp": (facts.PCP_FIELDS, llm.PCP_SCOPE, llm.PCP_EXAMPLES),
-         "qualify": (facts.SUPPLIER_FIELDS, llm.SUPPLIER_SCOPE, llm.SUPPLIER_EXAMPLES),
-         "handoff": (facts.HANDOFF_FIELDS, llm.SUPPLIER_SCOPE, llm.SUPPLIER_EXAMPLES)}
+KINDS = {"patient": (PATIENT_FIELDS, INTAKE_SCOPE, INTAKE_EXAMPLES),   # kind -> fields, scope, examples
+         "pcp": (PCP_FIELDS, PCP_SCOPE, PCP_EXAMPLES),
+         "qualify": (SUPPLIER_FIELDS, SUPPLIER_SCOPE, SUPPLIER_EXAMPLES),
+         "handoff": (HANDOFF_FIELDS, SUPPLIER_SCOPE, SUPPLIER_EXAMPLES)}
 PATIENT = {"name": "Eleanor Martinez", "age": 72}
 
 
 def check(case):
     """-> list of problems for one review of this case."""
     fields, scope, examples = KINDS[case["call"]]
-    s = facts.CallSession(PATIENT, "", fields=fields)
+    s = CallSession(PATIENT, "", fields=fields)
     for who, text in case["transcript"]:
         s.add_turn(who, text)
-    result = facts.CallResult(s.transcript, s.readbacks, {}, [], None, None, "goodbye", Counter())
-    out = llm.review(result, case["context"], PATIENT, fields=fields, scope=scope, examples=examples)
+    result = CallResult(s.transcript, s.readbacks, {}, [], None, None, "goodbye", Counter())
+    out = llm.review(result, case["context"], fields=fields, scope=scope, examples=examples)
     want = case["expect"]
     problems = []
     if "concern" in want and bool(out.concerns) != want["concern"]:

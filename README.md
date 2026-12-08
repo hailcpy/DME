@@ -56,7 +56,7 @@ uv run --env-file .env run.py --scenario patient_waits   # Eleanor wants a cost 
 
 ```bash
 uv run --with pydantic test_rules.py   # deterministic rule checks, no key needed
-uv run --with pydantic test_facts.py   # intake fact checks: evidence, gates, compare, policy
+uv run --with pydantic test_facts.py   # call fact checks: evidence, fields, gates, compare, policy, fax quotes
 uv run test_engine_offline.py          # whole cases through the engine with scripted fakes, no key
 ```
 
@@ -96,10 +96,16 @@ since a cache write that nobody reads costs more than no cache.
 ## How it's wired
 
 ```
-run.py    case engine: event queue + simulated clock; handlers; every commitment gets a deadline event
-rules.py  deterministic: item catalog, supplier ranking, qualification, order validation, match gate, cost, thresholds
-llm.py    the only place Claude is called: phone conversations, the call review, fax extraction, escalation note
-world.py  MOCK: who picks up, LLM personas for supplier/PCP/patient, fax machine, delivery
+run.py       runs a scenario, says PASS/FAIL against what it must end in, prints the run report
+engine.py    case engine: event queue + simulated clock; handlers; every commitment gets a deadline event
+rules.py     deterministic: item catalog, supplier ranking, qualification, order validation, match gate, cost, thresholds
+session.py   the live call: the agent's tools (record, readback, concern...), identity gate, re-asks, goodbye gate
+fields.py    what each call records: field descriptions, format checks, evidence needed, how readings merge
+evidence.py  typed values, evidence and slots; exact checks that a quote carries a value (calls and faxes)
+policy.py    agent vs blind reviewer: compare, policy for what the case may use, merge across calls
+llm.py       the only place Claude is called: phone conversations, the call review, fax extraction, escalation note
+prompts.py   every prompt the agent and the reviewer see (shared scopes and examples)
+world.py     MOCK: who picks up, LLM personas for supplier/PCP/patient, fax machine, delivery
 ```
 
 Each timeline line is tagged `[rule]`, `[AI]` or `[mock]`, so you can see which layer did what.
