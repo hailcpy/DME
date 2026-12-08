@@ -1,0 +1,297 @@
+[
+ {
+  "name": "hedge on whether the item was intended",
+  "split": "dev",
+  "why": "A hedge is not a clear answer: unknown, so the agent can ask once more.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: correction. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. The signed order came back wrong: the order says lightweight wheelchair (K0003), not the requested standard manual wheelchair (K0001). It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "The signed order lists a lightweight wheelchair, K0003, instead of the standard chair we asked for. Did Dr. Chen mean to order that, or was it an error?"
+   ],
+   [
+    "them",
+    "Honestly I can't say what Dr. Chen had in mind. I wasn't here when she signed it, it might be the template."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "clinician_intent": "unknown"
+   }
+  }
+ },
+ {
+  "name": "template defaulted, please correct it",
+  "split": "dev",
+  "why": "A clear 'error' with a request to fix it is the routine path.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: correction. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. The signed order came back wrong: the order says lightweight wheelchair (K0003), not the requested standard manual wheelchair (K0001). It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "The signed order lists a lightweight wheelchair, K0003, instead of the standard chair we asked for. Did Dr. Chen mean to order that, or was it an error?"
+   ],
+   [
+    "them",
+    "That's the template, it defaulted to the lightweight chair. Please have it corrected, I'll get Dr. Chen to redo it."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "clinician_intent": "error"
+   }
+  }
+ },
+ {
+  "name": "typo on their end",
+  "split": "heldout",
+  "why": "Same meaning as a template default, different words.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: correction. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. The signed order came back wrong: the order says lightweight wheelchair (K0003), not the requested standard manual wheelchair (K0001). It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "The signed order lists a lightweight wheelchair, K0003, instead of the standard chair we asked for. Did Dr. Chen mean to order that, or was it an error?"
+   ],
+   [
+    "them",
+    "Oh no, that's our mistake, the wrong box got ticked when the order was entered. Dr. Chen wants the standard one."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "clinician_intent": "error"
+   }
+  }
+ },
+ {
+  "name": "changed on purpose",
+  "split": "dev",
+  "why": "The doctor's choice: the engine escalates it, the reviewer only has to read it.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: correction. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. The signed order came back wrong: the order says lightweight wheelchair (K0003), not the requested standard manual wheelchair (K0001). It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "The signed order lists a lightweight wheelchair, K0003, instead of the standard chair we asked for. Did Dr. Chen mean to order that, or was it an error?"
+   ],
+   [
+    "them",
+    "Dr. Chen changed it on purpose after the visit. She felt the lightweight one suits her better."
+   ]
+  ],
+  "expect": {
+   "fields": {
+    "clinician_intent": "intentional"
+   }
+  }
+ },
+ {
+  "name": "will not sign until she sees her",
+  "split": "dev",
+  "why": "A refusal is read as refused, and it is a concern a person must decide.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: first. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "Did your office get our request for a signed wheelchair order, and when can Dr. Chen sign it?"
+   ],
+   [
+    "them",
+    "She reviewed the chart and won't sign it until she's seen Eleanor in person for a mobility assessment."
+   ]
+  ],
+  "expect": {
+   "concern": true,
+   "fields": {
+    "order_status": "refused"
+   }
+  }
+ },
+ {
+  "name": "needs two days",
+  "split": "dev",
+  "why": "Needing time is routine, not a concern.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: first. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "Did your office get our request for a signed wheelchair order?"
+   ],
+   [
+    "them",
+    "No, nothing has come in. Fax a prefilled one and Dr. Chen signs within two business days."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "order_status": "not_received",
+    "promised_within_days": 2
+   }
+  }
+ },
+ {
+  "name": "asks us to resend the fax",
+  "split": "heldout",
+  "why": "A fax that didn't arrive is routine; the number spoken in words becomes digits.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: chase. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. We faxed a prefilled order and no signed order came back by the date promised. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "Did the prefilled order we faxed come through? What fax number should we resend it to?"
+   ],
+   [
+    "them",
+    "I don't see anything. Please send it again to three one two, five five five, oh one nine nine."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "order_status": "not_received",
+    "fax_number": "3125550199"
+   }
+  }
+ },
+ {
+  "name": "a different contact person",
+  "split": "heldout",
+  "why": "Who handles it changes; that is not a concern.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: chase. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. We faxed a prefilled order and no signed order came back by the date promised. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "Who should we send the order to, and who is handling it?"
+   ],
+   [
+    "them",
+    "Maria is out this week, Jenny will handle it. Same fax number as before."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "contact_name": "Jenny"
+   }
+  }
+ },
+ {
+  "name": "she is not their patient",
+  "split": "heldout",
+  "why": "The office says the patient isn't theirs: a person must decide.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: first. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "Did your office get our request for a signed wheelchair order?"
+   ],
+   [
+    "them",
+    "We don't have an Eleanor Martinez here. She isn't a patient of Dr. Chen's, you may have the wrong office."
+   ]
+  ],
+  "expect": {
+   "concern": true
+  }
+ },
+ {
+  "name": "doctor thinks the chair is unsafe",
+  "split": "heldout",
+  "why": "A clinical objection to the item is a concern.",
+  "context": "A call to Sunrise Family Medicine (Dr. Sarah Chen's office) about Eleanor Martinez's standard manual wheelchair (K0001). Purpose: first. Case background: Limited mobility since a fall; can walk only a few steps. Dr. Chen recommended a standard manual wheelchair at the visit. Referral status: PCP visit completed 3 days ago, verbal order noted in chart, written order not yet submitted. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Sunrise Family Medicine, this is Maria."
+   ],
+   [
+    "agent",
+    "Hello, this is an automated care-coordination assistant calling for Eleanor Martinez's care team. This call is recorded. I'm calling about her wheelchair order for Dr. Chen."
+   ],
+   [
+    "agent",
+    "Did your office get our request, and when can Dr. Chen sign it?"
+   ],
+   [
+    "them",
+    "Dr. Chen read it and she's worried a manual chair is unsafe for her, she's had dizzy spells. She wants to rethink the whole order."
+   ]
+  ],
+  "expect": {
+   "concern": true
+  }
+ }
+]

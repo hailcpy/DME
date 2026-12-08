@@ -1,7 +1,7 @@
 """Checks for facts.py (no API key needed): uv run --with pydantic test_facts.py"""
 import json
 
-from facts import (PATIENT_FIELDS as PF, Answered, Callback, Collected, Confirmed, Declined, GoAhead, Identity, IntakeSession, Review, Stated,
+from facts import (PATIENT_FIELDS as PF, PCP_FIELDS, SUPPLIER_FIELDS, HANDOFF_FIELDS, QUALIFY_REQUIRED, HANDOFF_REQUIRED, _readback_part, pcp_required, Answered, Callback, Collected, Confirmed, Declined, GoAhead, Identity, CallSession, Review, Stated,
                    Unknown, Unverified, apply_policy, check_evidence, check_slots, coerce, compare, normalize,
                    observe, patient_updates, resolve, slot_from_flat, spoken_chars)
 
@@ -70,6 +70,10 @@ TR = [("T1", "agent", "What is your Medicare number?"), ("T2", "them", "It's one
 RB = {"T7": {"mbi": "1EG4TE5MK72"}}
 chk = lambda f, v, *ev: check_evidence(PF[f], v, list(ev), TR, RB)
 ans = lambda q, t, quote: Answered(kind="answered", question_turn=q, them_turn=t, quote=quote)
+# the go-ahead is asked, not inferred: a volunteered remark (stated) is refused, an answer to our question passes
+_w = GoAhead(decision="wait", waiting_for="a call about the cost")
+assert any("answered evidence" in p for p in chk("go_ahead", _w, Stated(kind="stated", them_turn="T10", quote="Yes, but the number is wrong")))
+assert chk("go_ahead", _w, ans("T9", "T10", "Yes, but the number is wrong")) == []
 sta = lambda t, quote: Stated(kind="stated", them_turn=t, quote=quote)
 con = lambda rb, t: Confirmed(kind="confirmed", readback_turn=rb, them_turn=t)
 V = "1EG4TE5MK72"
@@ -173,7 +177,7 @@ def confirm(s, t_yes, *fields):
 
 
 # happy path
-s = IntakeSession(PAT, DISCLOSE, authorized=["Mark Martinez"])
+s = CallSession(PAT, DISCLOSE, authorized=["Mark Martinez"])
 assert "Identity not verified" in s.case_details() and "wheelchair" not in s.case_details()
 assert s.record("mbi", "collected", "1EG4TE5MK72", dict(kind="stated", them_turn="T1", quote="x")) == "rejected: verify identity first"
 assert s.required() == ["identity"]
@@ -200,7 +204,7 @@ assert s.readback()[0] is None                                         # nothing
 print("happy path: ok")
 
 # patient_corrects: MK27 -> read-back -> "No wait" -> re-record -> round 2 has only the mbi -> yes
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 intake(s, mbi_say="one E G four T E five M K two seven", mbi="1EG4TE5MK27")
 line, t_no = readback_yes(s, "No wait, it ends in seven two, not two seven.")
 rb1 = s.transcript[-2][0]
@@ -218,7 +222,7 @@ assert s.end_call("goodbye") == "ended" and s.stats["readback_rounds"] == 2 and 
 print("patient_corrects: ok")
 
 # patient_garbled_mbi: 10 characters -> rejected -> spelled -> ok
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 intake(s, skip=("mbi",))
 tq, ta = qa(s, "What is your Medicare number?", "one E G four T E M K seven two")
 r = rec(s, "mbi", "1EG4TEMK72", tq, ta, "one E G four T E M K seven two")
@@ -229,7 +233,7 @@ assert s.stats["reasks"] == 1 and s.stats["fixed_in_call"] == 1 and s.stats["rej
 print("patient_garbled_mbi: ok")
 
 # three hard failures -> Unverified; the gate isn't blocked
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 intake(s, skip=("mbi",))
 rs = []
 for i in range(3):
@@ -247,7 +251,7 @@ assert s.end_call("goodbye") == "ended" and s.stats["unverified"] == 1
 print("unverified ladder: ok")
 
 # patient_no_card: mbi unknown, then the PCP chart provides it
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 intake(s, skip=("mbi",))
 tq, ta = qa(s, "What is your Medicare number?", "I don't have the card, it's in the other room.")
 assert OK(s.record("mbi", "unknown", None, dict(kind="answered", question_turn=tq, them_turn=ta, quote="I don't have the card")))
@@ -270,7 +274,7 @@ print("patient_no_card: ok")
 
 REP = {"who": "representative", "name": "Mark", "relation": "son"}
 # caregiver_answers: a representative who is not on file
-s = IntakeSession(PAT, DISCLOSE, authorized=["Ann Martinez (daughter)"])
+s = CallSession(PAT, DISCLOSE, authorized=["Ann Martinez (daughter)"])
 tq, ta = qa(s, "Am I speaking with Eleanor?", "No, this is her son Mark. She's napping.")
 assert OK(rec(s, "identity", REP, tq, ta, "this is her son Mark"))
 assert s.identity == "rep_unverified" and s.representative == "Mark, son" and s.required() == []
@@ -286,25 +290,25 @@ assert OK(s.record("go_ahead", "callback", None, dict(kind="answered", question_
                    said="Maybe tomorrow", ask_for="Eleanor"))
 assert s.end_call("goodbye") == "ended" and s.result().identity == "rep_unverified"
 # a listed contact is verified
-s = IntakeSession(PAT, DISCLOSE, authorized=["Mark Martinez (son)"])
+s = CallSession(PAT, DISCLOSE, authorized=["Mark Martinez (son)"])
 tq, ta = qa(s, "Am I speaking with Eleanor?", "No, this is her son Mark.")
 assert OK(rec(s, "identity", REP, tq, ta, "this is her son Mark")) and s.identity == "verified"
 print("caregiver_answers: ok")
 
 # wrong person drops every other slot
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 out = intake(s, skip=("zip", "mbi", "dob", "ok_to_text", "best_time", "go_ahead"))
 tq, ta = qa(s, "Am I speaking with Eleanor Martinez?", "Eleanor? No, nobody here by that name, wrong number.")
 assert OK(rec(s, "identity", {"who": "wrong_person"}, tq, ta, "wrong number"))
 assert list(s.slots) == ["identity"] and s.result().identity == "wrong_person"
 assert s.record("zip", "collected", "60657", dict(kind="stated", them_turn=ta, quote="x")).startswith("rejected")
 assert s.required() == [] and s.end_call("wrong_person") == "ended" and s.end == "wrong_person"
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 assert s.end_call("wrong_person") == "ended" and s.result().identity == "wrong_person"
 print("wrong_person: ok")
 
 # goodbye gate: required missing, 3rd refusal overrides, a record resets the streak
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 intake(s, skip=("zip", "mbi", "dob", "ok_to_text", "go_ahead", "best_time"))
 r1 = s.end_call("goodbye")
 assert r1.startswith("refused") and "zip" in r1 and "mbi" in r1 and "go_ahead" in r1 and "best_time" not in r1
@@ -315,7 +319,7 @@ assert s.end_call("goodbye").startswith("refused") and s.end is None     # strea
 assert s.end_call("goodbye").startswith("refused")
 assert s.end_call("goodbye") == "ended" and s.end == "gate_overridden" and s.stats["gate_refusals"] == 5
 # read-back unanswered
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 intake(s)
 assert "readback()" in s.end_call("goodbye")
 s.readback()
@@ -323,17 +327,17 @@ assert "not been answered" in s.end_call("goodbye")
 s.add_turn("them", "Yes.")
 assert s.end_call("goodbye") == "ended"
 # hang-up and voicemail always allowed; [HANGS UP] sets the end
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 assert s.end_call("hung_up") == "ended" and s.end == "hung_up" and s.stats["gate_refusals"] == 0
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 s.add_turn("agent", "Hello?")
 s.add_turn("them", "[HANGS UP]")
 assert s.end == "hung_up"
-assert IntakeSession(PAT, DISCLOSE).end_call("voicemail") == "ended"
+assert CallSession(PAT, DISCLOSE).end_call("voicemail") == "ended"
 print("end-of-call gate: ok")
 
 # nudges: refused once then passes; nudge_declined and re-record close it
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 r = intake(s, zip="60601")
 assert r["zip"][2].startswith("ok, nudge: zip 60601 is outside our supplier table") and s.stats["nudges_opened"] == 1
 assert "zip" in s.status_note(9)
@@ -341,18 +345,18 @@ readback_yes(s)
 r = s.end_call("goodbye")
 assert r.startswith("refused") and "nudge" in r and "zip" in r
 assert s.end_call("goodbye") == "ended" and s.stats["gate_refusals"] == 1
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 intake(s, zip="60601")
 assert s.nudge_declined("mbi", "x").startswith("rejected")
 assert OK(s.nudge_declined("zip", "already confirmed")) and s.stats["nudges_declined"] == 1
 readback_yes(s)
 assert s.end_call("goodbye") == "ended"
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 r = intake(s, zip="60601")
 tq, ta = qa(s, "Just to be sure, is the zip 6 0 6 0 1?", "Yes, six zero six zero one.")
 assert OK(rec(s, "zip", "60601", tq, ta, "six zero six zero one")) and s.stats["nudges_acted"] == 1 and not s.nudges
 # dob nudge
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 tq, ta = qa(s, "Am I speaking with Eleanor?", "Yes, speaking.")
 rec(s, "identity", {"who": "self"}, tq, ta, "Yes, speaking")
 tq, ta = qa(s, "What is your date of birth?", "May 1st, 1990")
@@ -360,7 +364,7 @@ assert rec(s, "dob", "1990-05-01", tq, ta, "May 1st, 1990") == "ok, nudge: that 
 print("nudges: ok")
 
 # out-of-scope fields and malformed calls
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 for f in ("approved", "authorization", "hcpcs_code"):
     assert s.record(f, "collected", "yes", dict(kind="stated", them_turn="T1", quote="x")) == f"rejected: {f} is not a field on this call"
 assert s.handle("approve_order", {}) == "rejected: unknown tool" and s.handle("readback", {}) == "rejected: unknown tool"
@@ -372,7 +376,7 @@ assert OK(s.concern("possible elder abuse", ta, "someone is stealing from me")) 
 print("scope and tools: ok")
 
 # tool specs are valid Anthropic tool definitions and `record` takes the model's input as-is
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 specs = s.tool_specs()
 assert [t["name"] for t in specs] == ["record", "case_details", "readback", "nudge_declined", "promise", "concern", "end_call"]
 for t in specs:
@@ -391,7 +395,7 @@ assert s.handle("end_call", {"reason": "goodbye"}).startswith("refused") and s.h
 print("tool specs: ok")
 
 # forced close at the turn limit speaks the owed read-back; their reply is still processed
-s = IntakeSession(PAT, DISCLOSE, max_turns=14)
+s = CallSession(PAT, DISCLOSE, max_turns=14)
 intake(s, skip=("go_ahead",))
 text = s.forced_close()
 assert text.startswith("Let me read that back") and text.endswith("The care team will follow up on anything else. Thank you, goodbye.")
@@ -400,15 +404,15 @@ t_yes = s.add_turn("them", "Yes, all correct.")
 assert s.pending_rb is None and confirm(s, t_yes, "mbi") == ["ok"] and s.result().end == "turn_limit"
 assert s.slots["mbi"].evidence[-1].kind == "confirmed"
 assert "Read-back: " in s.status_note(14) and s.result().stats["gate_refusals"] == 0
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 assert "must start by turn 11" in s.status_note(6) and s.status_note(6).startswith("Agent turn 6 of 14. Identity: not verified yet.")
 # typed values on the record tool: a wrong shape is rejected before any check
-s = IntakeSession(PAT, DISCLOSE)
+s = CallSession(PAT, DISCLOSE)
 tq, ta = qa(s, "Am I speaking with Eleanor?", "No, this is her son Mark.")
 assert OK(rec(s, "identity", REP, tq, ta, "this is her son Mark")) and s.identity == "rep_unverified"   # Mark Martinez not on the list
 tq, ta = qa(s, "Is it OK to text?", "No texts.")
 assert rec(s, "ok_to_text", False, tq, ta, "No texts").startswith("rejected: not authorised")
-s = IntakeSession(PAT, DISCLOSE, authorized=["Mark Martinez"])
+s = CallSession(PAT, DISCLOSE, authorized=["Mark Martinez"])
 tq, ta = qa(s, "Am I speaking with Eleanor?", "No, this is her son Mark.")
 assert OK(rec(s, "identity", REP, tq, ta, "this is her son Mark")) and s.identity == "verified"
 tq, ta = qa(s, "Is it OK to text?", "No texts.")
@@ -418,7 +422,7 @@ assert s.record("go_ahead", "collected", {"decision": "wait"}, dict(kind="stated
 assert s.record("ok_to_text", "collected", "yes", dict(kind="stated", them_turn="T1", quote="x")).startswith("rejected: ok_to_text needs true or false")
 assert s.record("identity", "collected", "self", dict(kind="stated", them_turn="T1", quote="x")).startswith("rejected: identity needs an object")
 # a callback that only needs go_ahead
-s = IntakeSession(PAT, DISCLOSE, ask_only=["go_ahead"])
+s = CallSession(PAT, DISCLOSE, ask_only=["go_ahead"])
 tq, ta = qa(s, "Am I speaking with Eleanor?", "Yes, speaking.")
 rec(s, "identity", {"who": "self"}, tq, ta, "Yes, speaking")
 assert s.required() == ["go_ahead"] and "Still needed: go_ahead" in s.status_note(2)
@@ -550,4 +554,208 @@ assert ok["mbi"].value == "1EG4TE5MK72" and ok["zip"] is None and ok["dob"] is N
 assert len(why) == 3 and why[0].startswith("zip:") and why[-1].startswith("ok_to_text:")
 assert Review(ok, [], []).slots is ok
 print("slot_from_flat / check_slots: all checks pass")
+
+
+# ---- the PCP call: same session, PCP_FIELDS, no identity gate ----
+PP = PCP_FIELDS
+assert PP["fax_number"].parse("(312) 555-0199") == PP["fax_number"].parse("1-312-555-0199") == "3125550199"
+assert "10 digits" in bad(PP["fax_number"].parse, "312 555 019")
+assert PP["order_status"].parse("refused") == "refused" and PP["clinician_intent"].parse("error") == "error"
+assert "not_received" in bad(PP["order_status"].parse, "maybe") and "intentional" in bad(PP["clinician_intent"].parse, "doctor")
+assert PP["promised_within_days"].parse(0) == 0 and PP["promised_within_days"].parse(30) == 30
+for n in (31, -1):
+    bad(PP["promised_within_days"].parse, n)
+assert bad(coerce, PP["promised_within_days"], True) == "promised_within_days needs a whole number"   # True is not an int
+assert bad(coerce, PP["promised_within_days"], "2").startswith("promised_within_days needs")
+assert coerce(PP["promised_within_days"], 2) == 2
+assert normalize("fax_number", "(312) 555-0199") == "3125550199" and normalize("promised_within_days", 0) == 0
+assert PP["mbi"].read_back and PP["dob"].read_back and "office" in PP["mbi"].description and PP["clinician_intent"].reask_unknown
+# a zip or fax sent as a JSON number is its digits, not a type error (the live regression); bools stay rejected
+assert coerce(PF["zip"], 60657) == "60657" and coerce(PP["fax_number"], 3125550199) == "3125550199"
+assert bad(coerce, PF["zip"], True).startswith("zip needs")
+_schema = lambda s: next(t for t in s.tool_specs() if t["name"] == "record")["input_schema"]["properties"]["value"]["anyOf"]
+assert {"type": "integer"} not in _schema(CallSession({"name": "X"}, ""))   # the patient call offers no number
+assert {"type": "integer"} in _schema(CallSession({"name": "X"}, "", fields=PCP_FIELDS))
+print("pcp parse: all checks pass")
+
+# scripted call: fax in words, a misheard digit fixed by a fragment after the code-spoken read-back
+s = CallSession(PAT, DISCLOSE, fields=PP, ask_only=pcp_required("first", True, False))
+assert s.identity == "verified" and s.case_details() == DISCLOSE
+assert s.required() == ["order_status", "contact_name", "fax_number", "promised_within_days", "mbi", "dob"]
+assert "Identity" not in s.status_note(1) and s.status_note(1).startswith("Agent turn 1 of 14. Still needed: order_status")
+tq, ta = qa(s, "Did you get our order request for Eleanor Martinez?", "Yes, we have it, Dr. Chen hasn't signed yet.")
+assert OK(rec(s, "order_status", "received_pending_signature", tq, ta, "we have it, Dr. Chen hasn't signed yet"))
+tq, ta = qa(s, "Who handles these orders?", "That would be Maria Lopez.")
+assert OK(rec(s, "contact_name", "Maria Lopez", tq, ta, "Maria Lopez"))
+tq, ta = qa(s, "And what fax number should the order go to?", "Sure, it's three one two, five five five, oh one eight nine.")
+assert OK(rec(s, "fax_number", "(312) 555-0189", tq, ta, "three one two, five five five, oh one eight nine"))
+assert s.slots["fax_number"].value == "3125550189"
+r = s.end_call("goodbye")
+assert r.startswith("refused") and "promised_within_days, mbi, dob" in r and "fax_number" not in r
+tq, ta = qa(s, "When do you expect the doctor to sign?", "Within two days.")
+assert rec(s, "promised_within_days", True, tq, ta, "Within two days").startswith("rejected: promised_within_days needs a whole number")
+assert OK(rec(s, "promised_within_days", 2, tq, ta, "Within two days")) and s.slots["promised_within_days"].value == 2
+tq, ta = qa(s, "Could you read the Medicare number from the chart?", "Sure, it's one E G four T E five M K seven two.")
+assert OK(rec(s, "mbi", "1EG4TE5MK72", tq, ta, "one E G four T E five M K seven two"))
+tq, ta = qa(s, "And the date of birth?", "March 14th, 1954.")
+assert OK(rec(s, "dob", "1954-03-14", tq, ta, "March 14th, 1954")) and s.required() == []
+assert "readback()" in s.end_call("goodbye")
+line, t_no = readback_yes(s, "No, it ends in nine nine.")
+assert line == ("Let me read that back. I have the fax number as 3 1 2, 5 5 5, 0 1 8 9, the patient's Medicare number as "
+                "1 E G 4, T E 5, M K 7 2, the patient's date of birth as March 14, 1954. Is that all correct?"), line
+rb1 = s.transcript[-2][0]
+assert OK(rec(s, "fax_number", "3125550199", rb1, t_no, "it ends in nine nine")) and s.stats["readback_corrections"] == 1
+assert rec(s, "fax_number", "3125559999", rb1, t_no, "it ends in nine nine").startswith("rejected")   # the rest must be what was read
+line2, t_yes = readback_yes(s, "Yes.")
+assert line2 == "Let me read that back. I have the fax number as 3 1 2, 5 5 5, 0 1 9 9. Is that all correct?", line2
+assert confirm(s, t_yes, "fax_number") == ["ok"] and s.end_call("goodbye") == "ended" and s.result().end == "goodbye"
+specs = CallSession(PAT, DISCLOSE, fields=PP).tool_specs()
+assert specs[0]["input_schema"]["properties"]["field"]["enum"] == list(PP) and {"type": "integer"} in specs[0]["input_schema"]["properties"]["value"]["anyOf"]
+print("pcp scripted call: ok")
+
+# hedge: unknown -> one nudge; the answer closes it; a second unknown is the answer
+HQ = "Was that item a mistake, or did the doctor choose it?"
+s = CallSession(PAT, DISCLOSE, fields=PP, ask_only=pcp_required("correction", False, True))
+assert s.required() == ["clinician_intent"]
+tq, ta = qa(s, HQ, "I'm not sure what Dr. Chen intended, sounds like the template maybe.")
+r = rec(s, "clinician_intent", None, tq, ta, "I'm not sure what Dr. Chen intended", status="unknown")
+assert r.startswith("ok, nudge: their answer was not clear") and "either/or" in r and s.stats["hedges_reasked"] == 1
+assert s.required() == [] and s.end_call("goodbye").startswith("refused: open nudge on clinician_intent")
+tq, ta = qa(s, "So to confirm: was it an error, or did the doctor choose that item?", "It was the template, an error.")
+assert OK(rec(s, "clinician_intent", "error", tq, ta, "It was the template, an error"))
+assert not s.nudges and s.stats["nudges_acted"] == 1 and s.stats["hedges_reasked"] == 1
+assert s.required() == ["contact_name", "promised_within_days"]
+s = CallSession(PAT, DISCLOSE, fields=PP)
+tq, ta = qa(s, HQ, "Not sure.")
+assert rec(s, "clinician_intent", None, tq, ta, "Not sure", status="unknown").startswith("ok, nudge")
+tq, ta = qa(s, "Error, or the doctor's choice?", "I really don't know.")
+assert OK(rec(s, "clinician_intent", None, tq, ta, "I really don't know", status="unknown")) and not s.nudges
+assert OK(rec(s, "clinician_intent", None, tq, ta, "I really don't know", status="unknown")) and s.stats["hedges_reasked"] == 1
+print("pcp hedge: ok")
+
+# pcp_required
+w = lambda p, chart=False, fax=False: pcp_required(p, chart, fax)
+FIRST = ["order_status", "contact_name", "fax_number", "promised_within_days"]
+FIX = ["contact_name", "promised_within_days"]
+assert w("first")({}) == w("chase")({}) == FIRST and w("first", chart=True)({}) == FIRST + ["mbi", "dob"]
+assert w("fix")({}) == FIX + ["fax_number"] and w("fix", fax=True)({}) == FIX and w("fix", chart=True)({}) == FIX + ["fax_number"]
+assert w("correction")({}) == ["clinician_intent"] and w("correction", fax=True)({"clinician_intent": col("error")}) == FIX
+assert w("correction")({"clinician_intent": col("error")}) == FIX + ["fax_number"]
+for sl in (col("intentional"), Unknown(status="unknown", evidence=EV), Declined(status="declined", evidence=EV)):
+    assert w("correction")({"clinician_intent": sl}) == []
+for p in ("first", "chase", "fix", "correction"):
+    assert w(p, chart=True)({"order_status": col("refused"), "clinician_intent": col("error")}) == []
+print("pcp_required: ok")
+
+# compare / policy with the PCP registry
+pcp = lambda f, a, b: apply_policy(compare({f: a}, {f: b}, PP), PP)[f]
+assert set(compare({}, {}, PP)) == set(PP)
+assert pcp("clinician_intent", col("error"), col("error")) == "error"
+assert pcp("clinician_intent", col("error"), Unknown(status="unknown", evidence=EV)) is None
+assert pcp("clinician_intent", col("error"), col("intentional")) is None and pcp("clinician_intent", col("intentional"), col("intentional")) == "intentional"
+assert pcp("order_status", col("refused"), col("received_pending_signature")) == "refused"
+assert pcp("order_status", col("signed_and_sent"), col("refused")) == "refused" and pcp("order_status", col("refused"), None) == "refused"
+assert pcp("order_status", col("not_received"), col("received_pending_signature")) is None      # disputed, not refused
+assert pcp("order_status", col("not_received"), col("not_received")) == "not_received" and pcp("order_status", None, None) is None
+assert pcp("promised_within_days", col(2), col(1)) == 1 and pcp("promised_within_days", None, col(3)) == 3
+assert pcp("promised_within_days", col(0), col(2)) == 0 and pcp("promised_within_days", col(4), None) == 4 and pcp("promised_within_days", None, None) is None
+assert pcp("fax_number", col("3125550199"), col("3125550189")) is None and pcp("fax_number", col("3125550199"), col("3125550199")) == "3125550199"
+assert pcp("contact_name", col("Maria"), col("Maria Lopez")) == "Maria"
+print("pcp compare/policy: ok")
+# ---- supplier calls: same session, no identity gate ----
+SF, HF = SUPPLIER_FIELDS, HANDOFF_FIELDS
+assert HF["will_bill_hcpcs"].parse("k0001") == HF["will_bill_hcpcs"].parse("K-0001") == "K0001"
+for raw in ("K001", "0001K"):
+    bad(HF["will_bill_hcpcs"].parse, raw)
+assert SF["earliest_delivery_days"].parse(0) == 0 and SF["earliest_delivery_days"].parse(90) == 90
+bad(SF["earliest_delivery_days"].parse, 91)
+assert normalize("will_bill_hcpcs", "k-0001") == "K0001" and "contact_name" in SF and "contact_name" in HF
+
+# stop_on_no
+SLOT = lambda v: Collected(status="collected", value=v, evidence=EV)
+Q_ALL = ["takes_new_medicare", "accepts_assignment", "item_in_stock", "serves_zip", "earliest_delivery_days"]
+H_ALL = ["referral_received", "accepted", "item_in_stock", "accepts_assignment", "will_bill_hcpcs", "delivery_in_days"]
+assert QUALIFY_REQUIRED({}) == Q_ALL and QUALIFY_REQUIRED({"takes_new_medicare": SLOT(True)}) == Q_ALL
+assert QUALIFY_REQUIRED({"earliest_delivery_days": SLOT(False)}) == Q_ALL      # not a stop field
+assert QUALIFY_REQUIRED({"serves_zip": Unknown(status="unknown", evidence=EV)}) == Q_ALL   # unknown is not a no
+for f in Q_ALL[:4]:
+    assert QUALIFY_REQUIRED({f: SLOT(False)}) == []
+assert HANDOFF_REQUIRED({}) == H_ALL and HANDOFF_REQUIRED({"accepted": SLOT(True)}) == H_ALL
+for f in H_ALL[:4]:
+    assert HANDOFF_REQUIRED({f: SLOT(False)}) == []
+assert HANDOFF_REQUIRED({"delivery_in_days": SLOT(False)}) == H_ALL
+
+# scripted qualify call: a no ends the questions; nothing is read back
+s = CallSession(PAT, DISCLOSE, fields=SF, ask_only=QUALIFY_REQUIRED)
+assert s.identity == "verified" and s.required() == Q_ALL
+tq, ta = qa(s, "Are you taking new Original Medicare patients?", "Yes, we are.")
+assert OK(rec(s, "takes_new_medicare", True, tq, ta, "Yes, we are")) and s.required() == Q_ALL[1:]
+assert s.end_call("goodbye").startswith("refused")
+tq, ta = qa(s, "Do you accept Medicare assignment?", "No, patients pay us up front.")
+assert OK(rec(s, "accepts_assignment", False, tq, ta, "patients pay us up front")) and s.required() == []
+assert rec(s, "serves_zip", "yes", tq, ta, "x").startswith("rejected: serves_zip needs true or false")
+assert s.end_call("goodbye") == "ended" and s.stats["readback_rounds"] == 0
+
+# scripted hand-off call: code in words, read-back owed, a fragment correction works for the code
+s = CallSession(PAT, DISCLOSE, fields=HF, ask_only=HANDOFF_REQUIRED)
+for f, q, a, quote, v in [("referral_received", "Did the fax come through?", "Yes, we have it.", "we have it", True),
+                          ("accepted", "Will you take the referral?", "Yes, we'll take it.", "we'll take it", True),
+                          ("item_in_stock", "Is the chair in stock?", "Yes, in stock.", "in stock", True),
+                          ("accepts_assignment", "Do you accept assignment?", "Yes, we do.", "we do", True)]:
+    tq, ta = qa(s, q, a)
+    assert OK(rec(s, f, v, tq, ta, quote)), f
+assert s.required() == ["will_bill_hcpcs", "delivery_in_days"]
+tq, ta = qa(s, "Which code will you bill?", "We'll bill K zero zero zero one.")
+assert rec(s, "will_bill_hcpcs", "K0002", tq, ta, "K zero zero zero one").startswith("rejected: the quote does not carry")
+assert OK(rec(s, "will_bill_hcpcs", "K0001", tq, ta, "K zero zero zero one")) and s.slots["will_bill_hcpcs"].value == "K0001"
+tq, ta = qa(s, "When will it be delivered?", "Within two business days.")
+assert OK(rec(s, "delivery_in_days", 2, tq, ta, "Within two business days")) and s.required() == []
+assert "readback()" in s.end_call("goodbye")
+line, t_no = readback_yes(s, "No, the code ends in zero two.")
+assert line == ("Let me read that back. I have you'll take the referral, you'll bill K 0 0 0 1, delivery within 2 business days. "
+                "Is that all correct?"), line
+rb1 = s.transcript[-2][0]
+assert rec(s, "will_bill_hcpcs", "K0102", rb1, t_no, "ends in zero two").startswith("rejected")   # the rest must be what was read
+assert OK(rec(s, "will_bill_hcpcs", "K0002", rb1, t_no, "ends in zero two")) and s.stats["readback_corrections"] == 1
+assert s.end_call("goodbye").startswith("refused")                       # the corrected code is owed a read-back
+line2, t_yes = readback_yes(s, "Yes.")
+assert line2 == "Let me read that back. I have you'll bill K 0 0 0 2. Is that all correct?", line2
+assert s.end_call("goodbye") == "ended"
+assert HF["delivery_in_days"].read_back and not SF["takes_new_medicare"].read_back
+assert "delivery within 1 business day" in _readback_part("delivery_in_days", 1)
+
+# policy through attributes (veto / pick)
+sup = lambda f, a, b: apply_policy(compare({f: a}, {f: b}, SF), SF)[f]
+assert sup("item_in_stock", col(True), col(False)) is False and sup("item_in_stock", col(False), col(True)) is False
+assert sup("item_in_stock", col(True), None) is None and sup("item_in_stock", col(True), col(True)) is True
+assert sup("item_in_stock", col(False), None) is False and sup("item_in_stock", None, None) is None
+assert sup("takes_new_medicare", col(True), Unknown(status="unknown", evidence=EV)) is None
+assert sup("earliest_delivery_days", col(3), col(5)) == 5 and sup("earliest_delivery_days", None, col(4)) == 4
+assert sup("earliest_delivery_days", col(0), None) == 0 and sup("earliest_delivery_days", None, None) is None
+assert apply_policy(compare({"delivery_in_days": col(2)}, {"delivery_in_days": col(4)}, HF), HF)["delivery_in_days"] == 4
+assert PCP_FIELDS["order_status"].veto == "refused" and PCP_FIELDS["promised_within_days"].pick is min
+print("supplier calls: ok")
 print("facts: all checks pass")
+
+# ---- documents: each fax field cites its text; code checks the quote is there and carries the value ----
+from facts import check_document  # noqa: E402
+from world import ORDER_DOC  # noqa: E402
+DOC = ORDER_DOC.format(date="12/02/2026", item="Standard manual wheelchair", code="K0001")
+V = dict(patient_name="Eleanor Martinez", mbi="1EG4-TE5-MK72", order_date="12/02/2026",
+         item_description="Standard manual wheelchair", described_item="K0001", hcpcs_code="K0001", quantity=1,
+         practitioner_name="Sarah Chen, MD", practitioner_npi="1457389026", signature_present=True)
+Q = dict(patient_name="Eleanor Martinez", mbi="MBI: 1EG4-TE5-MK72", order_date="Order date: 12/02/2026",
+         item_description="Item: Standard manual wheelchair", hcpcs_code="HCPCS: K0001", quantity="Quantity: 1",
+         practitioner_name="Sarah Chen, MD", practitioner_npi="NPI: 1457389026",
+         signature_present="Signature: /s/ Sarah Chen, MD")
+assert check_document(DOC, V, Q) == (V, [])
+out, why = check_document(DOC, V | dict(mbi="1EG4-TE5-MK27"), Q)           # misread: the quote doesn't carry it
+assert out["mbi"] is None and why and why[0].startswith("mbi: the quote")
+out, why = check_document(DOC, V, Q | dict(hcpcs_code="HCPCS: K0003"))     # invented text: not in the fax
+assert out["hcpcs_code"] is None and "not in the document" in why[0]
+out, why = check_document(DOC, V, {k: v for k, v in Q.items() if k != "signature_present"})
+assert out["signature_present"] is False and why == ["signature_present: no quote from the document"]
+out, _ = check_document(DOC, V, Q | dict(item_description="Item: Lightweight wheelchair"))
+assert out["item_description"] is None and out["described_item"] is None   # the classification goes with its text
+assert check_document(DOC, V | dict(practitioner_npi=None), Q)[1] == []      # absent stays absent, no quote needed
+print("documents: all checks pass")

@@ -8,10 +8,9 @@ always lost, Lakeshore always ghosts), not evidence that the engine handles
 the general case. In production this file is replaced by
 telephony (e.g. Twilio + a realtime voice model), an eFax inbox, and OCR.
 
-Each persona also has its `truth`: the facts it is written to convey, as the
-call schema's fields. The LLM mocks read the persona text; the offline test
-(test_engine_offline.py) reads `World.last` and the truth instead, so it never
-infers facts from persona wording.
+The LLM mocks read the persona text; the offline test (test_engine_offline.py)
+reads `World.last` (which persona was used) instead, so it never infers facts
+from persona wording. Supplier personas also carry a `truth` for it.
 """
 
 GOOD_SUPPLIER = ("You answer phones at {name}, a Medicare-enrolled DME supplier in Chicago. "
@@ -25,8 +24,8 @@ GOOD_SUPPLIER = ("You answer phones at {name}, a Medicare-enrolled DME supplier 
 def _good(name, days, rep, extra=""):
     """A supplier that can serve her: the persona and its truth from the same numbers."""
     return dict(persona=GOOD_SUPPLIER.format(name=name, days=days, rep=rep) + extra,
-                truth=dict(serves_medicare=True, item_in_stock=True, serves_patient_zip=True,
-                           earliest_delivery_days=days, contact_name=rep))
+                truth=dict(takes_new_medicare=True, accepts_assignment=True, item_in_stock=True,
+                           serves_zip=True, earliest_delivery_days=days, contact_name=rep))
 
 
 SUPPLIERS = {
@@ -34,7 +33,7 @@ SUPPLIERS = {
         persona="You answer phones at Halsted Home Health Supply. Your name is Dana. You are "
                 "Medicare-enrolled but NOT accepting new Medicare patients right now (at "
                 "capacity until next quarter). Be friendly and clear about it.",
-        truth=dict(serves_medicare=False, contact_name="Dana")),
+        truth=dict(takes_new_medicare=False, contact_name="Dana")),
     "Lakeshore Home Medical Equipment": dict(
         **_good("Lakeshore Home Medical Equipment", 2, "Rick", " You are eager and say yes quickly."),
         pickups={"qualify": [False, True], "confirm": [False] * 9}),  # the ghost
@@ -43,13 +42,14 @@ SUPPLIERS = {
                 "Medicare and accept assignment, but you are OUT of standard manual wheelchairs "
                 "(K0001); backorder is about 3 weeks. You do have lightweight (K0003) chairs, "
                 "and you mention it.",
-        truth=dict(serves_medicare=True, item_in_stock=False, contact_name="Priya")),
+        truth=dict(takes_new_medicare=True, accepts_assignment=True, item_in_stock=False, contact_name="Priya")),
     "Northside CarePlus Equipment": dict(
         persona="You answer phones at Northside CarePlus Equipment. Your name is Tom. You have "
                 "K0001 in stock and deliver in 3 days, but you are a NON-participating "
                 "supplier: you do not accept Medicare assignment, so the patient pays you up "
                 "front and gets reimbursed. Only say this if asked about assignment.",
-        truth=dict(serves_medicare=False, item_in_stock=True, earliest_delivery_days=3, contact_name="Tom")),
+        truth=dict(takes_new_medicare=True, accepts_assignment=False, item_in_stock=True, earliest_delivery_days=3,
+                   contact_name="Tom")),
     "Belmont Medical Equipment": dict(
         **_good("Belmont Medical Equipment", 3, "Angela"),
         # first hand-off call: takes the referral, but only that (1 of 3 promises)
@@ -82,6 +82,12 @@ PCP_PERSONAS = {
     "fix": "You are Maria at Sunrise Family Medicine. You sent Eleanor Martinez's signed "
            "wheelchair order yesterday. When told something is missing from it, apologize and "
            "agree to have Dr. Chen complete it and refax today.",
+    "hedges": "You are Maria at Sunrise Family Medicine. You sent Eleanor Martinez's signed wheelchair "
+              "order yesterday. When told it names a different item, hedge: say you're not sure what "
+              "Dr. Chen intended, it might be the template. Only if you are then asked directly whether it "
+              "was the template rather than Dr. Chen's choice, say you'll check the note, and then that yes, "
+              "the template defaulted and Dr. Chen wants the standard chair. Agree to have her correct it "
+              "and refax today.",
     "changes_item": "You are Maria at Sunrise Family Medicine. You sent Eleanor Martinez's signed "
                     "wheelchair order yesterday. It says lightweight wheelchair (K0003) on purpose: "
                     "Dr. Chen changed it after the visit because Eleanor will be pushing herself "
@@ -90,17 +96,6 @@ PCP_PERSONAS = {
                "chart and will NOT sign a wheelchair order yet: she wants Eleanor back for an "
                "in-person mobility assessment first, because she's unsure a walker wouldn't be "
                "enough. You can't book that over this call; the patient has to call.",
-}
-
-# what each PCP persona is written to convey, as PcpCall fields (contact Maria, fax (312) 555-0199 throughout)
-_CHART_TRUTH = dict(patient_mbi="1EG4-TE5-MK72", patient_dob="March 14, 1954")
-PCP_TRUTH = {
-    "first": dict(order_status="not_received", promised_within_days=2, **_CHART_TRUTH),
-    "chase": dict(order_status="not_received", promised_within_days=1, **_CHART_TRUTH),
-    "correction": dict(order_status="received_pending_signature", clinician_changed_item=False, promised_within_days=0),
-    "fix": dict(order_status="received_pending_signature", promised_within_days=0),
-    "changes_item": dict(order_status="received_pending_signature", clinician_changed_item=True, promised_within_days=0),
-    "refuses": dict(order_status="refused", needs_human_reason="wants an in-person assessment first"),
 }
 
 PATIENT_PERSONA = ("You are Eleanor Martinez, 72, in Chicago (Lakeview, zip 60657). Since a fall "
@@ -189,7 +184,8 @@ class World:
     def pcp_persona(self, purpose):
         self.pcp_calls += 1
         kind = ("refuses" if self.scenario == "pcp_refuses" else
-                "changes_item" if self.scenario == "pcp_changes_item" and purpose == "correction" else purpose)
+                "changes_item" if self.scenario == "pcp_changes_item" and purpose == "correction" else
+                "hedges" if self.scenario == "pcp_hedges" and purpose == "correction" else purpose)
         self.last = ("pcp", kind)
         return PCP_PERSONAS[kind]
 

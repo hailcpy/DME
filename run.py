@@ -25,7 +25,7 @@ from datetime import datetime, timedelta
 import facts
 import llm
 import rules
-from rules import DeliveryReply, HandoffCall, PcpCall, SignedOrder, SupplierCall
+from rules import DeliveryReply, SignedOrder
 from world import World
 
 START = datetime(2026, 11, 30, 9, 0)  # a Monday morning
@@ -49,6 +49,12 @@ REFERRAL = {
     "care_team": {"name": "the patient's care coordination team", "phone": "(312) 555-0140",
                   "fax": "(312) 555-0141"},
 }
+
+
+def _show(s):
+    """A slot as the log shows it: its status, or its value when collected."""
+    return ("none" if s is None else s.status if s.status != "collected" else
+            s.value.model_dump(exclude_none=True) if hasattr(s.value, "model_dump") else s.value)
 
 
 def biz(t):
@@ -87,6 +93,8 @@ class Engine:
         self.sourcing_pending = False
         self.stats = Counter()           # for the run report
         self.intake = Counter()          # the patient call's own numbers: re-asks, read-backs, agreement
+        self.pcp_stats = Counter()       # the same for the PCP calls
+        self.supplier_stats = Counter()  # and for the qualify and hand-off calls
         self.authorized = referral["patient"].get("authorized_contacts", [])
         self.intake_attempt = 0
         self.radius = rules.MAX_MILES    # widened to everyone if nobody inside can serve the patient
@@ -122,28 +130,35 @@ class Engine:
     def show(self):
         return None if self.quiet else (lambda w, t: print(f"{'':20}{'agent' if w == 'agent' else 'them ':5} | {t}"))
 
-    def call(self, label, goal, facts, persona, max_turns=llm.MAX_AGENT_TURNS):
+    def run_call(self, label, session, persona, party, goal, scope, examples, context, stats):
+        """A call to an organisation (PCP office or supplier), then the blind reviewer's reading, compared and
+        merged by policy. -> result, review, checked, final, call id."""
         self.log("AI", f"calling {label}")
-        transcript = llm.phone_call(goal, facts + " " + self.care_team, persona, on_line=self.show(),
-                                    max_turns=max_turns)
-        self.case["transcripts"].append({"at": f"{self.now}", "with": label, "lines": transcript,
-                                         "max_turns": max_turns})
-        self.now += timedelta(minutes=2 * len(transcript))
-        return llm.as_text(transcript)
+        result = llm.office_call(session, persona, party, goal, scope, on_line=self.show())
+        cid = f"call{len(self.case['transcripts']) + 1}"
+        self.case["transcripts"].append({"id": cid, "at": f"{self.now}", "with": label,
+                                         "lines": result.transcript, "max_turns": session.max_turns})
+        self.now += timedelta(minutes=2 * len(result.transcript))
+        stats.update(result.stats)
+        review = (llm.review(result, context, session.patient, fields=session.fields, scope=scope,
+                             examples=examples) if result.transcript else facts.Review({}, [], []))
+        checked = facts.compare(result.slots, review.slots, session.fields)
+        final = facts.apply_policy(checked, session.fields)
+        # a dispute that matters has a value on at least one side; "callback" vs "unknown" changes nothing
+        stats["disputes"] += sum(c["result"] == "disputed" and any(s is not None and s.status == "collected"
+                                                                   for s in (c["agent"], c["review"]))
+                                 for c in checked.values())
+        self.log_review(checked, review)
+        return result, review, checked, final, cid
 
-    def extract_call(self, text, schema, what, who, supplier=False):
-        """Facts from a call transcript. Every follow-up the agent promised becomes a
-        non-blocking task for a person. A supplier's are held on that supplier and become
-        tasks only if it's the one we use: promises to a supplier we drop don't matter."""
-        out = llm.extract(text, schema, what)
-        self.log("AI", f"extracted: {out.model_dump(exclude_none=True)}")
-        if supplier and out.followups_promised:
-            self.case["suppliers"][who].setdefault("followups", []).extend(out.followups_promised)
-            self.log("rule", f"{len(out.followups_promised)} follow-up(s) held until {who} is used")
-        elif not supplier:
-            for f in out.followups_promised:
-                self.task(who, f)
-        return out
+    def supplier_notes(self, name, result, review):
+        """What the agent promised a supplier is held on it and becomes tasks only if it's the one we use:
+        promises to a supplier we drop don't matter. A concern (either reading) stops the case."""
+        if promises := result.promises or review.promises:   # the reviewer's only as the net
+            self.case["suppliers"][name].setdefault("followups", []).extend(promises)
+            self.log("rule", f"{len(promises)} follow-up(s) held until {name} is used")
+        if concerns := result.concerns + review.concerns:   # a patient/order concern; another supplier wouldn't fix it
+            raise Escalate("supplier_concern", f"{name} raised a concern a person must review: {'; '.join(concerns)}")
 
     def task(self, who, what):
         self.case["human_tasks"].append(f"{who}: {what}")
@@ -183,6 +198,9 @@ class Engine:
         self.at(self.now, "patient_intake", attempt=1)
 
     # ---- patient track ----
+    PCP_TURNS = 10      # agent turns on a PCP call: a few facts, a read-back
+    QUALIFY_TURNS = 8   # a supplier's five answers; HANDOFF_TURNS: three commitments and a read-back
+    HANDOFF_TURNS = 10
     INTAKE_TURNS = 14   # agent turns; the longest call: ~10 things to collect, explain, read back
 
     def patient_gaps(self):
@@ -203,6 +221,15 @@ class Engine:
         self.log("rule", f"{why} -> call back next business day"
                          + (f", asking only: {', '.join(ask_only)}" if ask_only else ""))
         self.at(bdays(self.now, 1), "patient_intake", attempt=attempt + 1, ask_only=ask_only)
+
+    def log_review(self, checked, review):
+        self.log("rule", "reviewer vs agent: " + ", ".join(f"{f} {c['result']}" for f, c in checked.items()
+                                                           if c["result"] != "missing"))
+        for f, c in checked.items():   # a dispute is only useful if a person can see both readings
+            if c["result"] == "disputed":
+                self.log("rule", f"  {f} disputed: agent {_show(c['agent'])!r} vs reviewer {_show(c['review'])!r}")
+        for why in review.rejected:
+            self.log("rule", f"  reviewer evidence rejected: {why}")
 
     def on_patient_intake(self, attempt, ask_only=None):
         self.intake_attempt = attempt
@@ -227,7 +254,7 @@ class Engine:
                     # a careful patient checks the call is real: give her numbers she can verify us by
                     + f" If they want to check this call is real, give {pcp['practice']}'s number, "
                     f"{pcp['phone']}, and the care team's: {self.care_team}")
-        session = facts.IntakeSession(person, disclose, authorized=self.authorized, ask_only=ask_only,
+        session = facts.CallSession(person, disclose, authorized=self.authorized, ask_only=ask_only,
                                       max_turns=self.INTAKE_TURNS)
         self.log("AI", f"calling patient {p['name']}" + (f", asking only: {', '.join(ask_only)}" if ask_only else ""))
         result = llm.intake_call(session, self.world.patient_persona(), on_line=self.show())
@@ -271,15 +298,7 @@ class Engine:
             self.intake[f"total:{f}"] += c["result"] != "missing"
             facts.observe(self.case["facts"], f"patient:{f}", "patient", "intake", cid, f"{self.now}",
                           c["result"], c["agent"].status if c["agent"] else None, final[f])
-        self.log("rule", "reviewer vs agent: " + ", ".join(f"{f} {c['result']}" for f, c in checked.items()
-                                                           if c["result"] != "missing"))
-        show = lambda s: ("none" if s is None else s.status if s.status != "collected" else
-                          s.value.model_dump(exclude_none=True) if hasattr(s.value, "model_dump") else s.value)
-        for f, c in checked.items():   # a dispute is only useful if a person can see both readings
-            if c["result"] == "disputed":
-                self.log("rule", f"  {f} disputed: agent {show(c['agent'])!r} vs reviewer {show(c['review'])!r}")
-        for why in review.rejected:
-            self.log("rule", f"  reviewer evidence rejected: {why}")
+        self.log_review(checked, review)
         if not verified:
             # either reading is enough: the agent may have recorded him differently from the reviewer
             rep = result.representative or (f"{ident.name}, {ident.relation}" if who == "representative" else "")
@@ -383,27 +402,30 @@ class Engine:
             else:
                 s.update(status="unreachable", reason="no answer x3")
             return self.kick_sourcing(2)
-        zip_ = self.case["patient"]["zip"]
-        text = self.call(
-            name,
-            "Find out if this supplier can serve the patient. Ask: (1) taking new Original Medicare "
-            f"patients? (2) {self.what} in stock? (3) deliver to zip "
-            f"{zip_}? (4) accept Medicare assignment? (5) earliest delivery once they have a "
-            "signed order? Get the rep's name. The patient's name isn't needed on this call: "
-            "don't share it.",
-            f"Patient: {self.case['patient']['age']}, {self.case['patient']['coverage']}, lives in "
-            f"zip {zip_}. Needs: {self.what}, quantity 1. The PCP's signed order is in progress.",
-            self.world.supplier_persona(name))
-        out = self.extract_call(text, SupplierCall, "what this DME supplier said on the call", name,
-                                supplier=True)
-        if out.needs_human:  # a patient/order concern; another supplier wouldn't fix it
-            raise Escalate("supplier_concern", f"{name} raised a concern a person must review: {out.needs_human_reason}")
-        status, reason = rules.qualify(out)
+        p = self.case["patient"]
+        zip_ = p["zip"]
+        goal = ("Find out if this supplier can serve the patient. Ask: (1) taking new Original Medicare "
+                f"patients? (2) {self.what} in stock? (3) deliver to zip "
+                f"{zip_}? (4) accept Medicare assignment? (5) earliest delivery once they have a "
+                "signed order? Get the rep's name. The patient's name isn't needed on this call: "
+                "don't share it.")
+        disclose = (f"Patient: {p['age']}, {p['coverage']}, lives in zip {zip_}. Needs: {self.what}, quantity 1. "
+                    f"The PCP's signed order is in progress. {self.care_team}")
+        context = (f"A qualifying call: an automated agent phoned {name}, a Medicare equipment (DME) supplier, to find out "
+                   f"whether it can serve a patient (age {p['age']}, {p['coverage']}, zip {zip_}) who needs {self.what}, "
+                   "quantity 1. The signed order is in progress. It had to collect the fields below.")
+        session = facts.CallSession({"name": p["name"], "age": p["age"]}, disclose, fields=facts.SUPPLIER_FIELDS,
+                                    ask_only=facts.QUALIFY_REQUIRED, max_turns=self.QUALIFY_TURNS)
+        result, review, _, final, _ = self.run_call(
+            name, session, self.world.supplier_persona(name), f"{name}, a Medicare equipment (DME) supplier", goal,
+            llm.SUPPLIER_SCOPE, llm.SUPPLIER_EXAMPLES, context, self.supplier_stats)
+        self.supplier_notes(name, result, review)
+        status, reason = rules.qualify(final)
         if status == "incomplete" and attempt < rules.MAX_CALL_ATTEMPTS:
             self.at(biz(self.now + timedelta(hours=1)), "supplier_call", name=name, attempt=attempt + 1)
             status = "callback"
-        s.update(status=status, reason=reason, delivery_days=out.earliest_delivery_days,
-                 contact=out.contact_name)
+        s.update(status=status, reason=reason, delivery_days=final["earliest_delivery_days"],
+                 contact=final["contact_name"])
         self.log("rule", f"{name}: {status.upper()}, {reason}")
         self.kick_sourcing(5)
         self.try_match()
@@ -445,56 +467,75 @@ class Engine:
         goal = goals[purpose]
         if chart:
             goal += " Also ask them to read the patient's Medicare number and date of birth from the chart."
-        text = self.call(
-            f"PCP office ({purpose})", goal,
-            f"Patient: {p['name']}, DOB {p['dob'] or 'unknown'}, MBI {p['mbi'] or 'unknown'}. "
-            f"PCP: {pcp['name']}. Referral status: {self.case['status']}. Equipment: {self.what}, "
-            "qty 1. We can fax a prefilled order.",
-            self.world.pcp_persona(purpose))
-        out = self.extract_call(text, PcpCall, f"what the PCP office said about the {self.item_name} "
-                                "order", pcp["practice"])
+        person = {"name": p["name"], "age": p["age"]}
+        disclose = (f"Patient: {p['name']}, date of birth {p['dob'] or 'unknown'}, Medicare number "
+                    f"{p['mbi'] or ('not on file: ask them to read it from the chart' if chart else 'unknown')}. "
+                    f"Equipment: {self.what}, qty 1, prescribed by {pcp['name']} at {pcp['practice']}. Referral "
+                    f"status: {self.case['status']}. We can fax a prefilled order"
+                    + (f"; we faxed one to {pcp['contact']} at {pcp['fax']}" if pcp["fax"] else "")
+                    + (f". What was wrong with the signed order: {problems}" if problems else "")
+                    + f". {self.care_team}")
+        session = facts.CallSession(person, disclose, fields=facts.PCP_FIELDS, max_turns=self.PCP_TURNS,
+                                      ask_only=facts.pcp_required(purpose, chart, bool(pcp["fax"])))
+        context = (f"A call to {pcp['practice']} ({pcp['name']}'s office) about {p['name']}'s {self.what}. Purpose: "
+                   f"{purpose}. Case background: {self.case['situation']} Referral status: {self.case['status']}."
+                   + (f" The signed order came back wrong: {problems}." if problems else "")
+                   + " It had to collect the fields below.")
+        result, review, checked, final, cid = self.run_call(
+            f"PCP office ({purpose})", session, self.world.pcp_persona(purpose),
+            f"{pcp['practice']}, a doctor's office, about {p['name']}, their patient", goal,
+            llm.PCP_SCOPE, llm.PCP_EXAMPLES, context, self.pcp_stats)
         # checked first: on a correction call the item question is the decision, whatever else is flagged
-        if purpose == "correction" and out.clinician_changed_item is not False:
-            raise Escalate("item_changed", f"signed order is for a different item and {pcp['name']}'s office didn't "
-                           f"say it was an error: {problems}. Prescriber intent overrides intake; "
+        if purpose == "correction" and final["clinician_intent"] != "error":
+            c = checked["clinician_intent"]
+            how = ("said it was intentional" if "intentional" in (_show(c["agent"]), _show(c["review"])) else
+                   f"was read two ways on the call (agent {_show(c['agent'])!r}, reviewer {_show(c['review'])!r})"
+                   if c["result"] == "disputed" else "didn't clearly say it was an error")
+            raise Escalate("item_changed", f"signed order is for a different item and {pcp['name']}'s office {how}: "
+                           f"{problems}. Prescriber intent overrides intake; "
                            "a person decides whether to re-source for the new item")
-        if out.order_status == "refused":
-            raise Escalate("pcp_refused", f"PCP office: {out.needs_human_reason or 'refused to sign'}")
-        if out.needs_human:
-            raise Escalate("pcp_concern", f"PCP office: {out.needs_human_reason}")
-        pcp.update(contact=out.contact_name or pcp["contact"], fax=out.fax_number or pcp["fax"])
+        concerns = result.concerns + review.concerns
+        if final["order_status"] == "refused":
+            c = checked["order_status"]
+            quote = next((e.quote for s in (c["agent"], c["review"]) if s and s.status == "collected"
+                          and s.value == "refused" for e in s.evidence if e.kind != "confirmed"), "")
+            raise Escalate("pcp_refused", f"PCP office: {'; '.join(concerns) or quote or 'refused to sign'}")
+        if concerns:
+            raise Escalate("pcp_concern", "PCP office: " + "; ".join(concerns))
+        for f in result.promises or review.promises:   # the reviewer's only as the net, as on the patient call
+            self.task(pcp["practice"], f)
+        pcp.update(contact=final["contact_name"] or pcp["contact"], fax=final["fax_number"] or pcp["fax"])
         if chart:
-            self.read_chart(out, purpose)
+            self.read_chart(checked, final, purpose, cid)
         # refax only if they don't have it; "we have it, signing today" needs no second copy
-        if purpose in ("correction", "fix") or out.order_status in ("not_received", "unknown"):
+        status = final["order_status"] or "unknown"
+        if purpose in ("correction", "fix") or status in ("not_received", "unknown"):
             if not pcp["fax"]:
                 self.log("rule", "need to fax but have no fax number -> call back in 1h to get it")
                 return self.at(biz(self.now + timedelta(hours=1)), "pcp_call", purpose=purpose, problems=problems)
             self.world.send_fax(pcp["fax"], self.prefilled_order(), self.now.strftime("%m/%d/%Y"))
             self.log("mock", f"faxed prefilled order to {pcp['fax']} attn {pcp['contact']}")
         else:
-            self.log("rule", f"office says {out.order_status} -> no refax")
+            self.log("rule", f"office says {status} -> no refax")
         o["status"] = "awaiting_signature"
-        d = 2 if out.promised_within_days is None else out.promised_within_days
+        d = 2 if final["promised_within_days"] is None else final["promised_within_days"]
         today_eod = self.now.replace(hour=16, minute=30)
         due = bdays(self.now, d) if d else today_eod if self.now < today_eod else bdays(self.now, 1)
         self.log("rule", f"commitment: signed order from {pcp['contact']} by {due:%a %b %d %H:%M}; check then")
         self.at(due, "pcp_check")
 
-    def read_chart(self, out, purpose):
+    def read_chart(self, checked, final, purpose, cid):
         """Medicare number / birth date the office read from the chart: a second source for facts the patient
-        couldn't give. ponytail: one reader and no review, so it counts as confirmed; a second reader or a
-        check against the signed order's MBI when this matters."""
+        couldn't give, checked by the same blind reviewer as every other reading."""
         p, F = self.case["patient"], self.case["facts"]
-        for f, key, raw in (("mbi", "mbi", out.patient_mbi), ("dob", "dob", out.patient_dob)):
+        for f, key in (("mbi", "mbi"), ("dob", "dob")):
             if facts.resolve(F, f"patient:{f}") != ("pending", "pcp"):
                 continue
-            try:
-                val = facts.PATIENT_FIELDS[f].parse(facts.normalize(f, raw)) if raw else None
-            except ValueError:
-                val = None
-            facts.observe(F, f"patient:{f}", "pcp", purpose, f"call{len(self.case['transcripts'])}",
-                          f"{self.now}", "confirmed", "collected" if val else "unknown", val)
+            c, val = checked[f], final[f]
+            res, status = c["result"], c["agent"].status if c["agent"] else None
+            if res == "missing":   # neither reading has it: the chart didn't give it, so the patient is asked again
+                res, status = "confirmed", "unknown"
+            facts.observe(F, f"patient:{f}", "pcp", purpose, cid, f"{self.now}", res, status, val)
             self.intake["second_source"] += bool(val)
             if val:
                 p[key] = val
@@ -510,8 +551,13 @@ class Engine:
             return self.at(self.now, "pcp_call", purpose="chase")
         self.log("mock", "signed order arrived by fax")
         order = llm.extract(doc, SignedOrder, "the fields of this signed DME order")
+        quotes = {q.field: q.quote for q in order.quotes}
+        kept, unproven = facts.check_document(doc, order.model_dump(exclude={"quotes"}), quotes)
+        for why in unproven:
+            self.log("rule", f"fax field not proven, treated as absent: {why}")
+        order = order.model_copy(update=kept)
         o = self.case["order"]
-        o["fields"] = order.model_dump()
+        o["fields"], o["evidence"] = order.model_dump(exclude={"quotes"}), quotes   # every field points at its fax text
         found = rules.validate_order(order, self.case["patient"], self.item)
         o["problems"] = list(found.values())
         if found:
@@ -578,20 +624,29 @@ class Engine:
         if attempt == 1:   # fax first, then call: nobody books delivery from a fax they haven't seen
             self.world.refer(name)
             self.log("mock", f"faxed signed order to {name}")
-        text = self.call(
-            f"{name} (hand-off {attempt})", goal,
-            f"Patient: {p['name']}, DOB {p['dob']}, MBI {p['mbi']}. Delivery address: "
-            f"{p['address']}, {p['zip']}. Phone {p['phone']}, best reached "
-            f"{p['best_time']}. Coverage: {p['coverage']}. Order signed by {o['practitioner_name']} (NPI {o['practitioner_npi'] or 'not on order'}) "
-            f"on {o['order_date']}.",
-            self.world.supplier_persona(name, "handoff", attempt, last))
-        out = self.extract_call(text, HandoffCall, "the outcome of this supplier hand-off call", name,
-                                supplier=True)
-        if out.needs_human:  # a patient/order concern; another supplier wouldn't fix it
-            raise Escalate("supplier_concern", f"{name} raised a concern a person must review: {out.needs_human_reason}")
+        disclose = (f"Patient: {p['name']}, DOB {p['dob']}, MBI {p['mbi']}. Delivery address: "
+                    f"{p['address']}, {p['zip']}. Phone {p['phone']}, best reached "
+                    f"{p['best_time']}. Coverage: {p['coverage']}. Order signed by {o['practitioner_name']} "
+                    f"(NPI {o['practitioner_npi'] or 'not on order'}) on {o['order_date']}. "
+                    f"Equipment: {self.what}, qty 1. {self.care_team}")
+        context = (f"A hand-off call: an automated agent phoned {name}, a Medicare equipment (DME) supplier, to hand off "
+                   f"{p['name']}'s referral for a {self.what} (we faxed the signed order first). It had to get: that they "
+                   f"have the referral, that they take it, stock, assignment, the code they will bill (ordered: {self.item}), "
+                   "and a delivery date or firm window." + (" This was a follow-up to an earlier hand-off call." if last else ""))
+        session = facts.CallSession({"name": p["name"], "age": p["age"]}, disclose, fields=facts.HANDOFF_FIELDS,
+                                    ask_only=facts.HANDOFF_REQUIRED, max_turns=self.HANDOFF_TURNS)
+        result, review, checked, final, _ = self.run_call(
+            f"{name} (hand-off {attempt})", session, self.world.supplier_persona(name, "handoff", attempt, last),
+            f"{name}, a Medicare equipment (DME) supplier, about {p['name']}'s referral", goal,
+            llm.SUPPLIER_SCOPE, llm.SUPPLIER_EXAMPLES, context, self.supplier_stats)
+        self.supplier_notes(name, result, review)
+        c = checked["will_bill_hcpcs"]   # either reading of another code fails the hand-off, even if they disagree
+        if other := next((x.value for x in (c["agent"], c["review"]) if x and x.status == "collected"
+                          and x.value != self.item), None):
+            final["will_bill_hcpcs"] = other
         s = self.case["suppliers"][name]
-        outcome, reason = rules.handoff_outcome(out, self.item)
-        s["accepted"] = s.get("accepted") or out.accepted is True   # a yes on any call stands
+        outcome, reason = rules.handoff_outcome(final, self.item)
+        s["accepted"] = s.get("accepted") or final["accepted"] is True   # a yes on any call stands
         if outcome in ("pending", "missing") and attempt < rules.MAX_CALL_ATTEMPTS:
             s.update(status="handoff_pending", reason=reason)
             self.case["commitment"]["status"] = "referral_accepted" if s["accepted"] else "referral_sent"
@@ -606,7 +661,7 @@ class Engine:
         if outcome == "slow" and not self.allow_slow:
             # their answer changed since qualifying; a faster backup may still exist
             self.drop_referral(name, "slow", reason)
-            s["delivery_days"] = out.delivery_in_days
+            s["delivery_days"] = final["delivery_in_days"]
             self.log("rule", f"{name}: {reason} -> moved to slow fallbacks; trying a faster one")
             self.kick_sourcing()
             return self.try_match()
@@ -621,7 +676,7 @@ class Engine:
             self.kick_sourcing()
             return self.try_match()
         billed = self.item
-        delivery = bdays(self.now, out.delivery_in_days)
+        delivery = bdays(self.now, final["delivery_in_days"])
         s.update(status="committed", will_bill=billed,
                  reason=f"booked: bills {billed}, delivers {delivery:%Y-%m-%d}")
         for f in s.pop("followups", []):   # now it's our supplier, what we promised it matters
@@ -667,7 +722,7 @@ class Engine:
             return self.fail_over(name, "didn't deliver on the committed date")
         o, s = self.case["order"]["fields"], self.case["suppliers"][name]
         # the order must still validate (item + code) AND match what the supplier said it bills
-        problems = rules.validate_order(SignedOrder(**o), self.case["patient"], self.item)
+        problems = rules.validate_order(SignedOrder(**o, quotes=[]), self.case["patient"], self.item)
         if problems or s.get("will_bill") != self.item:
             raise Escalate("billing_mismatch", f"delivered, but order and billing disagree: order {o['described_item']}/"
                            f"{o['hcpcs_code']} {list(problems.values())}, supplier bills {s.get('will_bill')}")
@@ -733,10 +788,15 @@ def _check_caregiver(e):
         ([] if any("may act for" in t for t in e.case["human_tasks"]) else ["no task about his authority"])
 
 
+def _check_hedges(e):
+    return [] if e.pcp_stats["hedges_reasked"] == 1 else ["the hedge was not asked again"]
+
+
 EXPECT = {
     "default": ("DELIVERED", None),
     "pcp_refuses": ("ESCALATED", "pcp_refused"),            # the escalation code it must end with
     "pcp_changes_item": ("ESCALATED", "item_changed"),
+    "pcp_hedges": ("DELIVERED", None, _check_hedges),       # a hedged answer is asked again, not escalated
     "patient_waits": ("ESCALATED", "patient_hold"),         # says no to "OK to send the order?"
     "patient_corrects": ("DELIVERED", None, _check_corrects),        # catches a wrong digit at the read-back
     "patient_garbled_mbi": ("DELIVERED", None, _check_garbled),      # reads 10 characters, then spells it
@@ -757,9 +817,8 @@ def report(eng, scenario):
     kinds = Counter("patient" if t["with"].startswith("patient") else "PCP" if t["with"].startswith("PCP")
                     else "hand-off" if "(hand-off" in t["with"] else "supplier" for t in c["transcripts"])
     statuses = Counter(s["status"] for s in c["suppliers"].values())
-    turn_limit = sum(len(t["lines"]) > 2 * t.get("max_turns", llm.MAX_AGENT_TURNS)
-                     for t in c["transcripts"])
-    it = eng.intake
+    turn_limit = sum(len(t["lines"]) > 2 * t["max_turns"] for t in c["transcripts"])
+    it, pc, sp = eng.intake, eng.pcp_stats, eng.supplier_stats
     agree = ", ".join(f"{f} {it[f'agree:{f}']}/{it[f'total:{f}']}" for f in facts.PATIENT_FIELDS if it[f"total:{f}"])
     rows = [
         ("scenario", scenario),
@@ -783,6 +842,10 @@ def report(eng, scenario):
         ("intake gate", f"{it['gate_refusals']} goodbyes refused, {it['ended_gate_overridden']} overridden, "
                         f"{it['ended_dropped']} dropped"),
         ("intake agreement", agree or "none"),
+        ("PCP calls", f"{pc['reasks']} re-asks, {pc['hedges_reasked']} hedges asked again, "
+                      f"{pc['readback_corrections']} read-back corrections, {pc['disputes']} disputes"),
+        ("supplier calls", f"{sp['reasks']} re-asks, {sp['readback_corrections']} read-back corrections, "
+                           f"{sp['disputes']} disputes"),
         ("from a second source", f"{it['second_source']} fact(s) from the PCP chart"),
     ] + [(f"LLM {m}", f"{u['requests']} requests, in: {u['input_tokens']:,} uncached + "
                       f"{u['cache_creation_input_tokens']:,} cache writes + "

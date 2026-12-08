@@ -1,5 +1,5 @@
 """Checks for the deterministic core (no API key needed): uv run --with pydantic test_rules.py"""
-from rules import (MAX_MILES, DeliveryReply, HandoffCall, SignedOrder, SupplierCall,
+from rules import (MAX_MILES, DeliveryReply, SignedOrder,
                    delivery_outcome, handoff_outcome,
                    load_suppliers, miles, patient_cost, pick_primary, qualify, rank_suppliers,
                    validate_order)
@@ -8,10 +8,8 @@ PATIENT = {"name": "Eleanor Martinez", "mbi": "1EG4-TE5-MK72"}
 
 
 def sc(**kw):
-    base = dict(serves_medicare=True, item_in_stock=True, serves_patient_zip=True,
-                earliest_delivery_days=3, contact_name=None,
-                followups_promised=[], needs_human=False, needs_human_reason=None)
-    return SupplierCall(**{**base, **kw})
+    return dict(takes_new_medicare=True, accepts_assignment=True, item_in_stock=True, serves_zip=True,
+                earliest_delivery_days=3, contact_name=None) | kw
 
 
 def order(**kw):
@@ -19,7 +17,7 @@ def order(**kw):
                 item_description="Standard manual wheelchair",
                 described_item="K0001", hcpcs_code="K0001", quantity=1,
                 practitioner_name="Sarah Chen, MD", practitioner_npi="1457389026",
-                signature_present=True)
+                signature_present=True, quotes=[])
     return SignedOrder(**{**base, **kw})
 
 
@@ -29,11 +27,12 @@ niles = next(s for s in ranked if s["supplier_name"] == "Midwest Mobility Soluti
 assert miles("60657", niles["zip"]) > MAX_MILES            # kept, but only called if nobody nearer can serve
 
 assert qualify(sc())[0] == "qualified"
-assert qualify(sc(serves_medicare=False))[0] == "disqualified"
+assert qualify(sc(takes_new_medicare=False))[0] == "disqualified"
+assert qualify(sc(accepts_assignment=False))[0] == "disqualified"
 assert qualify(sc(item_in_stock=False))[0] == "disqualified"
 assert qualify(sc(earliest_delivery_days=10))[0] == "slow"       # fallback, not ruled out
 assert qualify(sc(earliest_delivery_days=21))[0] == "disqualified"  # past the ceiling: ask her
-assert qualify(sc(serves_patient_zip=None))[0] == "incomplete"   # unknown != yes
+assert qualify(sc(serves_zip=None))[0] == "incomplete"   # unknown != yes
 
 assert pick_primary([{"delivery_days": 3, "miles": 1}, {"delivery_days": 2, "miles": 5}])["delivery_days"] == 2
 
@@ -67,13 +66,12 @@ assert delivery_outcome(dr(received=None)) == "needs_human"            # can't t
 print("delivery: all checks pass")
 
 def ho(**kw):
-    base = dict(referral_received=True, accepted=True, item_in_stock=True, accepts_medicare_assignment=True,
-                will_bill_hcpcs="K0001", delivery_in_days=3, contact_name=None,
-                followups_promised=[], needs_human=False, needs_human_reason=None)
-    return handoff_outcome(HandoffCall(**{**base, **kw}), "K0001")[0]
+    base = dict(referral_received=True, accepted=True, item_in_stock=True, accepts_assignment=True,
+                will_bill_hcpcs="K0001", delivery_in_days=3, contact_name=None)
+    return handoff_outcome(base | kw, "K0001")[0]
 assert ho() == "booked"
 assert ho(item_in_stock=False) == "failed"           # sold the chair since qualifying
-assert ho(accepts_medicare_assignment=False) == "failed"
+assert ho(accepts_assignment=False) == "failed"
 assert ho(will_bill_hcpcs="K0003") == "failed"
 assert ho(delivery_in_days=None) == "pending"         # "scheduling will call you"
 assert ho(accepted=None) == "pending"                 # "accepted pending insurance verification"

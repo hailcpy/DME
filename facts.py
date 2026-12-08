@@ -1,12 +1,12 @@
-"""Facts recorded during the patient intake call, and the checks around them. No LLM in this file.
+"""Facts recorded during a call (patient, PCP, supplier), and the checks around them. No LLM in this file.
 
-The call agent records facts through tools; this module decides whether each one is acceptable
+A call agent records facts through tools; this module decides whether each one is acceptable
 (evidence in the person's own words, hard and soft checks), runs the call's gates, compares the
 agent's slots with a blind reviewer's, and merges results across calls. See PLAN_IN_CALL_RECORDING.md.
 """
 import re
 from collections import Counter
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass, field as dc_field, replace
 from datetime import date
 from typing import Annotated, Any, Callable, Literal
 
@@ -43,7 +43,7 @@ class GoAhead(BaseModel):
         return self
 
 
-_SHAPES = {str: "a string", bool: "true or false (a JSON boolean)",
+_SHAPES = {str: "a string", int: "a whole number", bool: "true or false (a JSON boolean)",
            Identity: "an object {who: self|representative|wrong_person, name, relation}; a representative needs name and relation",
            GoAhead: "an object {decision: yes|wait, waiting_for}; wait needs waiting_for, what they are waiting for"}
 _TYPES = {t: TypeAdapter(t) for t in _SHAPES}
@@ -74,7 +74,7 @@ Evidence = Annotated[Stated | Answered | Confirmed, Field(discriminator="kind")]
 
 class Collected(BaseModel):
     status: Literal["collected"]
-    value: str | bool | Identity | GoAhead
+    value: str | bool | int | Identity | GoAhead
     evidence: list[Evidence]
 
 
@@ -198,12 +198,15 @@ class FieldSpec:
     supports: Callable[[str, str], bool] | None   # exact checks only; None = the reviewer is the check
     value_type: type = str
     soft: Callable[[Any, dict], str | None] = lambda v, ctx: None
-    min_evidence: Literal["own_words", "any"] = "any"
+    min_evidence: Literal["answered", "own_words", "any"] = "any"   # answered: a reply to the agent's own question
     kind: Literal["data", "safety", "preference"] = "data"
     phi: bool = False
     sources: tuple[str, ...] = ("patient",)
     optional: bool = False
     read_back: bool = False
+    reask_unknown: bool = False   # a hedge ("not sure") is worth one more direct question
+    veto: Any = None              # if EITHER reading collected this value, it is final (a person looks); None = no veto
+    pick: Callable | None = None  # final = pick(the readings that have one), e.g. min: we check sooner
 
 
 def _parse_address(v: str) -> str:
@@ -254,6 +257,8 @@ def _keep(v):
 
 def coerce(spec: FieldSpec, v):
     """The value as the field's own type (strictly: "yes" is not a bool), or ValueError."""
+    if spec.value_type is str and type(v) is int:   # a zip or fax sent as a JSON number: the digits are the value
+        v = str(v)
     try:
         return _TYPES[spec.value_type].validate_python(v, strict=True)
     except ValidationError:
@@ -323,10 +328,103 @@ PATIENT_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
     FieldSpec("go_ahead", "Whether the patient says it is OK to send the order to a Medicare supplier now. "
               "Value is an object {decision, waiting_for}: decision 'yes', or 'wait' if they want to talk to "
               "someone or hold off, with waiting_for saying what they are waiting for (e.g. 'a call about the "
-              "cost'). Ask it on its own.",
-              _keep, None, value_type=GoAhead, min_evidence="own_words", kind="safety"),
+              "cost'). Ask it on its own, and record their answer to that question.",
+              _keep, None, value_type=GoAhead, min_evidence="answered", kind="safety"),
 ]}
-_FREE_TEXT = ("street_address", "best_time")   # compared word by word, not exactly
+
+
+def _choice(*opts: str) -> Callable[[str], str]:
+    def parse(v: str) -> str:
+        v = v.strip().lower()
+        if v not in opts:
+            raise ValueError(f"must be one of: {', '.join(opts)}")
+        return v
+    return parse
+
+
+def _parse_fax(v: str) -> str:
+    d = re.sub(r"\D", "", v)
+    if len(d) == 11 and d[0] == "1":
+        d = d[1:]
+    if len(d) != 10:
+        raise ValueError(f"a fax number is 10 digits, got '{v}'")
+    return d
+
+
+def _days(hi: int) -> Callable[[int], int]:
+    def parse(v: int) -> int:
+        if not 0 <= v <= hi:
+            raise ValueError(f"business days must be 0 to {hi} (0 = today), got {v}")
+        return v
+    return parse
+
+
+def _parse_hcpcs(v: str) -> str:
+    c = re.sub(r"[\s-]", "", v).upper()
+    if not re.fullmatch(r"[A-Z]\d{4}", c):
+        raise ValueError(f"'{v}' is not an HCPCS code (a letter and 4 digits, like K0001)")
+    return c
+
+
+PCP_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
+    FieldSpec("order_status", "Where the order request stands at the office. Value is one of: 'not_received' (they "
+              "have no record of it), 'received_pending_signature' (they have it, the doctor has not signed yet), "
+              "'signed_and_sent' (already signed and sent back), 'refused' (the doctor will not sign or will not do "
+              "it). If they don't know, record status unknown, not a value.",
+              _choice("not_received", "received_pending_signature", "signed_and_sent", "refused"), None,
+              min_evidence="own_words", veto="refused"),
+    FieldSpec("clinician_intent", "Only on a correction call: whether the different item on the signed order was a "
+              "mistake ('error': a template default, a typo, the wrong box) or the doctor's choice "
+              "('intentional'). If their answer is not a clear one or the other, record status unknown.",
+              _choice("error", "intentional"), None, min_evidence="own_words", kind="safety", reask_unknown=True),
+    FieldSpec("contact_name", "The name of the person at the office who handles this order, as they say it.",
+              _parse_text, _sup_text, min_evidence="own_words"),
+    FieldSpec("fax_number", "The fax number at the office where the order goes, 10 digits. Record the digits "
+              "exactly as heard.", _parse_fax, _sup_code, min_evidence="own_words", read_back=True),
+    FieldSpec("promised_within_days", "How many business days until the doctor signs and sends the order back, as a "
+              "whole number from 0 to 30 (0 = today).", _days(30), None, value_type=int, min_evidence="own_words", pick=min),
+    replace(PATIENT_FIELDS["mbi"], description="The patient's Medicare number as the office reads it from the "
+            "chart (11 characters), exactly as heard; never fix a character yourself."),
+    replace(PATIENT_FIELDS["dob"], description="The patient's date of birth as the office reads it from the chart, "
+            "recorded as YYYY-MM-DD."),
+]}
+
+
+def _flag(name: str, description: str, **kw) -> FieldSpec:
+    """A yes/no the rep answers; a no from either reading stands (a person/rule looks: the safe direction)."""
+    return FieldSpec(name, description, _keep, None, value_type=bool, min_evidence="own_words", veto=False, **kw)
+
+
+_ASSIGN = _flag("accepts_assignment", "Whether they accept Medicare assignment (bill Medicare directly, patient pays "
+                "only the 20% coinsurance). A non-participating supplier that makes the patient pay up front is false.")
+_STOCK = _flag("item_in_stock", "Whether the exact item (the HCPCS code in case_details) is in stock now; a different "
+               "item offered instead is false.")
+_REP = replace(PCP_FIELDS["contact_name"], description="The name of the supplier's representative you are talking to, "
+               "as they say it.")
+SUPPLIER_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
+    _flag("takes_new_medicare", "Whether they are taking new Original Medicare patients now. true or false."),
+    _ASSIGN, _STOCK,
+    _flag("serves_zip", "Whether they deliver to the patient's zip code (in case_details). true or false."),
+    FieldSpec("earliest_delivery_days", "Business days from receiving the signed order to delivery, as a whole number.",
+              _days(90), None, value_type=int, min_evidence="own_words", pick=max),
+    _REP,
+]}
+HANDOFF_FIELDS: dict[str, FieldSpec] = {s.name: s for s in [
+    _flag("referral_received", "Whether they have the referral (we faxed the signed order first). true or false."),
+    _flag("accepted", "Whether they take the referral. 'Accepted pending insurance verification' or 'we'll decide "
+          "after review' is not a decision yet: record status unknown.", read_back=True),
+    _STOCK, _ASSIGN,
+    FieldSpec("will_bill_hcpcs", "The billing code they confirm they will bill for this order, e.g. K0001, exactly "
+              "as they say it.", _parse_hcpcs, _sup_code, min_evidence="own_words", read_back=True),
+    FieldSpec("delivery_in_days", "Business days until delivery they commit to on this call: a booked date (count "
+              "business days from today) or a firm window ('within 2 business days'). Only a commitment: "
+              "'scheduling will call you' is status unknown. A firm window counts even if their own internal checks (eligibility, "
+              "verifying the Medicare number) still have to run; one that starts only after something they don't have "
+              "yet is status unknown.", _days(90), None, value_type=int,
+              min_evidence="own_words", pick=max, read_back=True),
+    _REP,
+]}
+_FREE_TEXT = ("street_address", "best_time", "contact_name")   # compared word by word, not exactly
 _DEFAULT = {"ok_to_text": False, "understands_cost_share": False, "best_time": None}
 
 
@@ -367,7 +465,41 @@ def check_evidence(spec: FieldSpec, value: Any, ev: list, transcript: list, read
             probs.append(f"the quote does not carry the value '{value}'")
     if spec.min_evidence == "own_words" and not any(e.kind != "confirmed" for e in ev):
         probs.append(f"{spec.name} needs the person's own words, not only a yes to a read-back")
+    # consent is asked, not inferred: a cost worry or a volunteered remark is not an answer to "may we send it?"
+    if spec.min_evidence == "answered" and not any(e.kind == "answered" for e in ev):
+        probs.append(f"{spec.name} needs their answer to your own question about it (answered evidence): ask it")
     return probs
+
+
+# ---- Documents: every field read from a fax cites the text it came from ----
+_DOC_CODES = ("mbi", "hcpcs_code", "practitioner_npi", "order_date", "quantity")
+
+
+def check_document(doc: str, values: dict, quotes: dict[str, str]) -> tuple[dict, list[str]]:
+    """Exact checks on a document reading: each quote is in the document, and carries its value (codes and dates
+    character for character, names word for word). -> (values with every unproven field cleared, problems).
+    A cleared field is treated as absent, so the rules never act on a value nobody can point to.
+    ponytail: an unproven signature reads as unsigned and costs a "fix" call; re-read the fax once if that bites."""
+    flat = lambda s: " ".join(str(s).split())
+    alnum = lambda s: re.sub(r"[^A-Za-z0-9]", "", str(s)).upper()
+    out, probs = dict(values), []
+    for f, v in values.items():
+        if v is None or v is False or f == "described_item":   # a classification of the description, not a quote
+            continue
+        q = quotes.get(f)
+        if not q:
+            why = "no quote from the document"
+        elif flat(q) not in flat(doc):
+            why = f"quote not in the document: {q!r}"
+        elif f != "signature_present" and not (alnum(v) in alnum(q) if f in _DOC_CODES else _has_quote(q, str(v))):
+            why = f"the quote {q!r} does not carry {v!r}"
+        else:
+            continue
+        out[f] = False if f == "signature_present" else None
+        if f == "item_description":
+            out["described_item"] = None
+        probs.append(f"{f}: {why}")
+    return out, probs
 
 
 # ---- Normalise, flat shape, reviewer checks ----
@@ -377,9 +509,11 @@ def normalize(field: str, value):
         return value.who
     if field == "go_ahead":
         return value.decision
-    if field in ("ok_to_text", "understands_cost_share"):
+    if isinstance(value, (bool, int)):
         return value
-    if field in ("mbi", "zip"):
+    if field == "fax_number":
+        return re.sub(r"\D", "", value)
+    if field in ("mbi", "zip", "will_bill_hcpcs"):
         return re.sub(r"[^A-Za-z0-9]", "", value).upper()
     if field == "dob":
         return next(iter(_dates(value)), value.strip())
@@ -413,13 +547,13 @@ def _vet(spec: FieldSpec, slot: Slot, transcript, readbacks) -> tuple[Slot | Non
     return (slot.model_copy(update={"value": value}) if value is not None else slot), []
 
 
-def check_slots(slots: dict, transcript, readbacks, patient) -> tuple[dict[str, Slot | None], list[str]]:
+def check_slots(slots: dict, transcript, readbacks, patient, fields=PATIENT_FIELDS) -> tuple[dict[str, Slot | None], list[str]]:
     out, why = {}, []
     for f, s in slots.items():
-        if s is None or f not in PATIENT_FIELDS or s.status == "unverified":
+        if s is None or f not in fields or s.status == "unverified":
             out[f] = None
             continue
-        out[f], probs = _vet(PATIENT_FIELDS[f], s, transcript, readbacks)
+        out[f], probs = _vet(fields[f], s, transcript, readbacks)
         why += [f"{f}: {p}" for p in probs]
     return out, why
 
@@ -433,9 +567,9 @@ class Review:
 
 
 # ---- Compare and policy (§8) ----
-def compare(agent: dict, review: dict) -> dict[str, dict]:
+def compare(agent: dict, review: dict, fields=PATIENT_FIELDS) -> dict[str, dict]:
     out = {}
-    for f in PATIENT_FIELDS:
+    for f in fields:
         a, r = agent.get(f), review.get(f)
         if a is not None and a.status == "unverified":
             res = "unverified"
@@ -463,10 +597,10 @@ def _same(f, v1, v2):
 _TRUST = {"wrong_person": 0, "representative": 1, "self": 2}
 
 
-def apply_policy(checked: dict) -> dict:
+def apply_policy(checked: dict, fields=PATIENT_FIELDS) -> dict:
     final = {}
     for f, c in checked.items():
-        a, r, spec = c["agent"], c["review"], PATIENT_FIELDS[f]
+        a, r, spec = c["agent"], c["review"], fields[f]
         val = lambda s: s.value if s is not None and s.status == "collected" else None
         if f == "identity":   # the less trusting reading wins; a side with no reading doesn't vote
             reads = [v for v in (val(a), val(r)) if v]
@@ -478,6 +612,11 @@ def apply_policy(checked: dict) -> dict:
             if "declined" in (a and a.status, r and r.status):
                 wait = wait or GoAhead(decision="wait", waiting_for="declined to say")
             final[f] = wait or (val(a) if c["result"] == "confirmed" else None)
+        elif spec.veto is not None and spec.veto in (val(a), val(r)):   # a person/rule looks: the safe direction
+            final[f] = spec.veto
+        elif spec.pick:   # a side with no reading doesn't vote
+            reads = [v for v in (val(a), val(r)) if v is not None]
+            final[f] = spec.pick(reads) if reads else None
         elif spec.kind == "preference" and c["result"] != "missing":
             final[f] = val(a) if c["result"] == "confirmed" and val(a) is not None else _DEFAULT[f]
         else:
@@ -521,6 +660,37 @@ def patient_updates(final: dict) -> dict:
     return {k: v for k, v in out.items() if v is not None}
 
 
+def pcp_required(purpose: str, chart: bool, fax_on_file: bool) -> Callable[[dict], list[str]]:
+    """The PCP fields still wanted, given the slots recorded so far (the session's ask_only)."""
+    def want(slots: dict) -> list[str]:
+        v = lambda f: slots[f].value if f in slots and slots[f].status == "collected" else None
+        if v("order_status") == "refused":   # a person takes over; nothing more to ask
+            return []
+        fix = ["contact_name", "promised_within_days"] + ([] if fax_on_file else ["fax_number"])
+        if purpose == "correction":
+            if "clinician_intent" not in slots:
+                return ["clinician_intent"]
+            return fix if v("clinician_intent") == "error" else []   # intentional/unclear: the engine escalates
+        asks = ["order_status", "contact_name", "fax_number", "promised_within_days"] if purpose in ("first", "chase") else fix
+        return asks + (["mbi", "dob"] if chart and purpose in ("first", "chase") else [])
+    return want
+
+
+def stop_on_no(asks: list[str], stops: tuple[str, ...]) -> Callable[[dict], list[str]]:
+    """Fields still wanted: none once a `stops` answer is a collected no (it already rules the supplier out)."""
+    def want(slots: dict) -> list[str]:
+        return [] if any(f in slots and slots[f].status == "collected" and slots[f].value is False for f in stops) else asks
+    return want
+
+
+QUALIFY_REQUIRED = stop_on_no(["takes_new_medicare", "accepts_assignment", "item_in_stock", "serves_zip",
+                               "earliest_delivery_days"],
+                              ("takes_new_medicare", "accepts_assignment", "item_in_stock", "serves_zip"))
+HANDOFF_REQUIRED = stop_on_no(["referral_received", "accepted", "item_in_stock", "accepts_assignment",
+                               "will_bill_hcpcs", "delivery_in_days"],
+                              ("referral_received", "accepted", "item_in_stock", "accepts_assignment"))
+
+
 # ---- The call ----
 @dataclass
 class CallResult:
@@ -539,30 +709,41 @@ def _spell(s: str) -> str:
     return " ".join(s)
 
 
-def _readback_part(f: str, v) -> str:
+def _readback_part(f: str, v, whose: str = "your") -> str:
     if f == "street_address":
         return f"your address as {v}"
     if f == "zip":
         return f"zip {_spell(v)}"
     if f == "mbi":
-        return "your Medicare number as " + ", ".join(_spell(g) for g in (v[:4], v[4:7], v[7:]))
+        return f"{whose} Medicare number as " + ", ".join(_spell(g) for g in (v[:4], v[4:7], v[7:]))
     if f == "dob":
         d = date.fromisoformat(v)
-        return f"your date of birth as {_MONTHS[d.month - 1].title()} {d.day}, {d.year}"
+        return f"{whose} date of birth as {_MONTHS[d.month - 1].title()} {d.day}, {d.year}"
+    if f == "fax_number":
+        return "the fax number as " + ", ".join(_spell(g) for g in (v[:3], v[3:6], v[6:]))
+    if f == "accepted":
+        return "you'll take the referral" if v else "you won't take the referral"
+    if f == "will_bill_hcpcs":
+        return "you'll bill " + _spell(v)
+    if f == "delivery_in_days":
+        return f"delivery within {v} business day{'' if v == 1 else 's'}"
     return f"texts OK: {'yes' if v else 'no'}" if f == "ok_to_text" else f"best time: {v}"
 
 
-class IntakeSession:
+class CallSession:
     def __init__(self, patient: dict, disclose: str, *, authorized: list[str] = (),
-                 ask_only: list[str] | None = None, max_turns: int = 14):
+                 ask_only: list[str] | Callable[[dict], list[str]] | None = None, max_turns: int = 14,
+                 fields: dict[str, FieldSpec] = PATIENT_FIELDS):
         self.patient, self.disclose, self.authorized = patient, disclose, list(authorized)
-        self.ask_only, self.max_turns = ask_only, max_turns
+        self.ask_only, self.max_turns, self.fields = ask_only, max_turns, fields
         self.transcript, self.readbacks, self.slots = [], {}, {}
         self.concerns: list[str] = []
         self.promises: list[str] = []
         self.stats = Counter()
         self.end: str | None = None
-        self.identity: str | None = None       # verified | rep_unverified | wrong_person
+        # verified | rep_unverified | wrong_person; a registry with no identity field has no gate (the PCP call)
+        self.identity: str | None = None if "identity" in fields else "verified"
+        self.reasked: set[str] = set()         # reask_unknown fields already re-asked once
         self.representative: str | None = None
         self.attempts, self.failed = Counter(), {}
         self.nudges: dict[str, bool] = {}      # field -> refused-once
@@ -592,15 +773,17 @@ class IntakeSession:
                              "them_turn": s, "question_turn": s, "readback_turn": s,
                              "quote": {"type": "string", "description": "their exact words that carry the value"}},
               "required": ["kind", "them_turn"]}
-        fields = "\n".join(f"- {n}: {p.description}" for n, p in PATIENT_FIELDS.items())
+        names = list(self.fields)
+        ints = any(p.value_type is int for p in self.fields.values())   # offered only where a field needs it
+        fields = "\n".join(f"- {n}: {p.description}" for n, p in self.fields.items())
         return [
             {"name": "record", "description": "Record one fact from the call, in the same turn you hear it. "
              "Record a correction again. Fields:\n" + fields,
-             "input_schema": obj({"field": {"type": "string", "enum": list(FIELD_NAMES)},
+             "input_schema": obj({"field": {"type": "string", "enum": names},
                                   "status": {"type": "string", "enum": ["collected", "declined", "unknown", "callback"]},
                                   "value": {"description": "for collected, in the shape the field names: a string, "
-                                           "true/false, or an object", "anyOf": [
-                                               s, {"type": "boolean"}, Identity.model_json_schema(),
+                                           "a whole number, true/false, or an object", "anyOf": [
+                                               s, {"type": "boolean"}, *([{"type": "integer"}] if ints else []), Identity.model_json_schema(),
                                                GoAhead.model_json_schema()]}, "evidence": ev,
                                   "said": {"type": "string", "description": "for callback: their words"},
                                   "at": {"type": "string", "description": "for callback: when"},
@@ -611,7 +794,7 @@ class IntakeSession:
             {"name": "readback", "description": "Have the system read the collected details back to them. Call it "
              "before goodbye; then end your turn.", "input_schema": obj({})},
             {"name": "nudge_declined", "description": "Decline an open nudge on a field, with the reason.",
-             "input_schema": obj({"field": {"type": "string", "enum": list(FIELD_NAMES)}, "reason": s},
+             "input_schema": obj({"field": {"type": "string", "enum": names}, "reason": s},
                                  ["field", "reason"])},
             {"name": "promise", "description": "Something a person on the care team must do that you told them "
                                                 "would happen (call about cost, answer a question you couldn't). "
@@ -636,7 +819,7 @@ class IntakeSession:
             return f"rejected: bad arguments ({e})"
 
     def record(self, field, status, value=None, evidence=None, said=None, at=None, ask_for=None) -> str:
-        spec = PATIENT_FIELDS.get(field)
+        spec = self.fields.get(field)
         if spec is None:
             return f"rejected: {field} is not a field on this call"
         if field != "identity":
@@ -709,6 +892,13 @@ class IntakeSession:
             self.nudges[field] = False
             self.stats["nudges_opened"] += 1
             return f"ok, nudge: {msg}"
+        elif status == "unknown" and spec.reask_unknown and field not in self.reasked:
+            self.reasked.add(field)   # once only: a second hedge is the answer
+            self.nudges[field] = False
+            self.stats["nudges_opened"] += 1
+            self.stats["hedges_reasked"] += 1
+            return ("ok, nudge: their answer was not clear; ask once more as a direct either/or question (e.g. "
+                    "'So to confirm: was it an error, or did the doctor choose that item?') and record again")
         return "ok"
 
     def _set_identity(self, value: Identity):
@@ -739,7 +929,7 @@ class IntakeSession:
     def _changed(self) -> list[str]:
         if self.identity != "verified":   # nothing is read back to someone who isn't cleared to hear it
             return []
-        return [f for f, p in PATIENT_FIELDS.items() if p.read_back and (s := self.slots.get(f))
+        return [f for f, p in self.fields.items() if p.read_back and (s := self.slots.get(f))
                 and s.status == "collected" and s.value != self.read_vals.get(f)]
 
     def _readback_line(self) -> tuple[str, dict] | None:
@@ -747,7 +937,8 @@ class IntakeSession:
         if self.rounds >= 2 or not ch:
             return None
         vals = {f: self.slots[f].value for f in ch}
-        return ("Let me read that back. I have " + ", ".join(_readback_part(f, v) for f, v in vals.items())
+        whose = "your" if "identity" in self.fields else "the patient's"
+        return ("Let me read that back. I have " + ", ".join(_readback_part(f, v, whose) for f, v in vals.items())
                 + ". Is that all correct?"), vals
 
     def readback(self) -> tuple[str | None, str]:
@@ -809,11 +1000,15 @@ class IntakeSession:
         return "refused: " + "; ".join(why)
 
     def required(self) -> list[str]:
-        if "identity" not in self.slots:
+        if "identity" in self.fields and "identity" not in self.slots:
             return ["identity"]
         if self.identity != "verified":
             return []
-        want = self.ask_only if self.ask_only is not None else [f for f, p in PATIENT_FIELDS.items() if not p.optional]
+        want = self.ask_only
+        if callable(want):
+            want = want(self.slots)
+        elif want is None:
+            want = [f for f, p in self.fields.items() if not p.optional]
         return [f for f in want if f != "identity" and f not in self.slots]
 
     def status_note(self, turn_no: int) -> str:
@@ -826,7 +1021,8 @@ class IntakeSession:
         else:
             rb = f"{self.rounds} of 2 rounds done" + ("; details changed since, read back again"
                                                       if self._changed() and self.rounds < 2 else "")
-        return (f"Agent turn {turn_no} of {self.max_turns}. Identity: {ident}. Still needed: "
+        ident = f" Identity: {ident}." if "identity" in self.fields else ""
+        return (f"Agent turn {turn_no} of {self.max_turns}.{ident} Still needed: "
                 f"{', '.join(self.required()) or 'nothing'}. Open nudges: {', '.join(self.nudges) or 'none'}. "
                 f"Read-back: {rb}.")
 

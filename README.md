@@ -65,19 +65,15 @@ the agent and the reviewer disagreeing in each direction. It does not test wheth
 call correctly: its fakes return the truth `world.py` wrote next to each persona.
 
 ```bash
-uv run --env-file .env test_review.py  # the intake reviewer on dev and held-out cases, live calls
-```
-
-```bash
-uv run --env-file .env test_extract.py   # extraction regression on real transcripts, live calls
+uv run --env-file .env test_review.py  # the call reviewer (patient, PCP, supplier) on dev and held-out cases, live calls
 ```
 
 Every run ends with a run report: PASS/FAIL against what the scenario must end in (`EXPECT` in
 `run.py`: an outcome and, for escalations, a code), plus calls by party, no-answers, supplier outcomes, human tasks, calls that hit the turn limit, and LLM requests and tokens per model (uncached input, cache writes, cache reads, output). A FAIL exits 1.
 
-`test_extract.py` replays transcripts from `regression/extract_cases.json`, each one a live call
-that once extracted wrong, and checks only the fields that mattered, 3 runs per case. Add a
-case whenever a live run gets a fact wrong.
+`test_review.py` replays the cases in `regression/*.json` (the supplier ones include real calls that
+once read wrong) and checks only the fields that mattered, 3 runs per case. Add a case whenever a
+live run gets a fact wrong.
 
 `sample_run.json` is a complete live run of the default scenario (DELIVERED after 14 calls),
 for reading the timeline and transcripts without spending a run.
@@ -91,10 +87,10 @@ after another). `DME_SIM_MODEL=claude-haiku-5-5` makes it faster; `pcp_refuses` 
 
 Models (override in `.env`): `DME_VOICE_MODEL` (default `claude-haiku-5-5`) is our side of
 each call, where speed matters more than depth. `DME_MODEL` (default `claude-opus-5-5`) does
-everything that decides facts: extraction, the intake review, the escalation note. `DME_SIM_MODEL`
+everything that decides facts: the call review, fax extraction, the escalation note. `DME_SIM_MODEL`
 (default `claude-sonnet-5-5`) plays the mocked people: it only has to stay in character, so it
 isn't Opus. Set it to `claude-haiku-5-5` for a faster, cheaper demo run. Only phone calls use
-prompt caching (each turn re-reads the earlier ones); one-shot calls like extraction don't,
+prompt caching (each turn re-reads the earlier ones); one-shot calls like the review don't,
 since a cache write that nobody reads costs more than no cache.
 
 ## How it's wired
@@ -102,7 +98,7 @@ since a cache write that nobody reads costs more than no cache.
 ```
 run.py    case engine: event queue + simulated clock; handlers; every commitment gets a deadline event
 rules.py  deterministic: item catalog, supplier ranking, qualification, order validation, match gate, cost, thresholds
-llm.py    the only place Claude is called: phone conversations, extraction, the intake review, escalation note
+llm.py    the only place Claude is called: phone conversations, the call review, fax extraction, escalation note
 world.py  MOCK: who picks up, LLM personas for supplier/PCP/patient, fax machine, delivery
 ```
 
@@ -135,8 +131,8 @@ Also enforced: the order's *description* must name the case's item (CMS accepts 
 description without a code, so "walker" + K0001 fails); "we have it, signing today" gets no
 duplicate fax and a same-day check; the fax mock drops anything sent to the wrong number; a
 patient who doesn't follow the cost share gets a care-advocate task without blocking logistics;
-anything the agent promises on a call ("the care team will follow up about cost") is extracted
-into `followups_promised` and becomes a task for a person, so no promise is left unkept (a
+anything the agent promises on a call ("the care team will follow up about cost") is recorded
+with the promise tool (and caught by the reviewer) and becomes a task for a person, so no promise is left unkept (a
 supplier's are held until it's the supplier we use, so promises to dropped suppliers don't
 pile up); a hand-off "yes, pending verification" stays pending and gets a follow-up call
 instead of dropping the supplier;
