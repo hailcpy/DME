@@ -147,9 +147,9 @@ class Engine:
         return result, review, checked, final, cid
 
     def supplier_notes(self, name, result, review):
-        """What the agent promised a supplier is held on it and becomes tasks only if it's the one we use:
-        promises to a supplier we drop don't matter. A concern (either reading) stops the case."""
-        if promises := result.promises or review.promises:   # the reviewer's only as the net
+        """What the agent promised a supplier (the reviewer's list) is held on it and becomes tasks only if it's
+        the one we use: promises to a supplier we drop don't matter. A concern (either reading) stops the case."""
+        if promises := review.promises:
             self.case["suppliers"][name].setdefault("followups", []).extend(promises)
             self.log("rule", f"{len(promises)} follow-up(s) held until {name} is used")
         if concerns := result.concerns + review.concerns:   # a patient/order concern; another supplier wouldn't fix it
@@ -261,8 +261,8 @@ class Engine:
             self.world.patient_persona(), None, None, INTAKE_SCOPE, INTAKE_EXAMPLES, context, self.intake)
         self.intake["calls"] += 1
         self.intake[f"ended_{result.end}"] += 1
-        # the agent's promises; the reviewer's only as the net when the agent recorded none (both would duplicate)
-        for f in result.promises or review.promises:
+        # what a person owes, read from the whole call by the reviewer: one list, so nothing is counted twice
+        for f in review.promises:
             self.task(p["name"], f)
         if concerns := result.concerns + review.concerns:
             raise Escalate("patient_concern", "patient call: " + "; ".join(concerns))
@@ -488,7 +488,7 @@ class Engine:
             raise Escalate("pcp_refused", f"PCP office: {'; '.join(concerns) or quote or 'refused to sign'}")
         if concerns:
             raise Escalate("pcp_concern", "PCP office: " + "; ".join(concerns))
-        for f in result.promises or review.promises:   # the reviewer's only as the net, as on the patient call
+        for f in review.promises:   # as on the patient call
             self.task(pcp["practice"], f)
         pcp.update(contact=final["contact_name"] or pcp["contact"], fax=final["fax_number"] or pcp["fax"])
         if chart:

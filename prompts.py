@@ -76,7 +76,7 @@ Is that OK, or would you like to talk with someone on your care team first?"
 Then end the call with end_call.
 - Each turn you see a status note from the system with what is still needed. Follow it.
 - When they ask for something a person must do (a call about the cost, a question you can't answer), \
-say the care team will follow up and record it with the promise tool. That is routine, not a concern.
+say the care team will follow up (the call record turns it into a task). That is routine, not a concern.
 {scope}
 - Use the concern tool, with the turn and their words, only for a concern as defined above.
 - {injection}
@@ -137,8 +137,8 @@ sure, record status unknown, not a guess. If the tool answers with a nudge, foll
 - Before saying goodbye, call readback. It speaks the read-back for you and ends your turn; wait for their \
 answer, then end the call with end_call. If it says there is nothing to read back, end the call.
 - Each turn you see a status note from the system with what is still needed. Follow it.
-- When you tell them a person on the care team will do something (answer a question you can't), record it \
-with the promise tool. That is routine, not a concern.
+- When they need something a person on the care team must do (answer a question you can't), say the care team \
+will follow up (the call record turns it into a task). That is routine, not a concern.
 {scope}
 - Use the concern tool, with the turn and their words, only for a concern as defined above.
 - {injection}
@@ -200,8 +200,9 @@ int_value, bool_value, who/name/relation (identity), decision/waiting_for (go_ah
 
 {scope}
 Concerns: report one string for each concern as defined above.
-Promises: {promises} Also list, as its own item, anything the patient asked a person on the care team \
-to do (e.g. "could someone call me about the cost?"), even if the assistant didn't answer it.
+Promises: {promises} Also list anything the patient asked a person on the care team to do (e.g. "could \
+someone call me about the cost?"), even if the assistant didn't answer it. One item per thing owed: a request \
+the assistant then promised is one item, not two.
 {injection}
 
 {examples}"""

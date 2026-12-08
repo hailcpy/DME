@@ -137,8 +137,8 @@ Also enforced: the order's *description* must name the case's item (CMS accepts 
 description without a code, so "walker" + K0001 fails); "we have it, signing today" gets no
 duplicate fax and a same-day check; the fax mock drops anything sent to the wrong number; a
 patient who doesn't follow the cost share gets a care-advocate task without blocking logistics;
-anything the agent promises on a call ("the care team will follow up about cost") is recorded
-with the promise tool (and caught by the reviewer) and becomes a task for a person, so no promise is left unkept (a
+anything the agent promises on a call ("the care team will follow up about cost") is listed
+by the blind reviewer from the whole call (one list, so nothing twice) and becomes a task for a person, so no promise is left unkept (a
 supplier's are held until it's the supplier we use, so promises to dropped suppliers don't
 pile up); a hand-off "yes, pending verification" stays pending and gets a follow-up call
 instead of dropping the supplier;

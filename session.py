@@ -1,9 +1,9 @@
-"""The live call: the agent's tools (record, case_details, readback, nudge_declined, promise, concern,
-end_call), the identity gate, the re-ask ladder, nudges, and the goodbye gate. No LLM in this file:
+"""The live call: the agent's tools (record, case_details, readback, nudge_declined, concern, end_call),
+, the identity gate, the re-ask ladder, nudges, and the goodbye gate. No LLM in this file:
 llm.py drives the conversation and calls these tools.
 """
 from collections import Counter
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass
 from datetime import date
 from typing import Callable
 
@@ -23,7 +23,6 @@ class CallResult:
     representative: str | None
     end: str
     stats: Counter
-    promises: list = dc_field(default_factory=list)   # what the agent said a person will do
 
 
 def _spell(s: str) -> str:
@@ -59,7 +58,6 @@ class CallSession:
         self.ask_only, self.max_turns, self.fields = ask_only, max_turns, fields
         self.transcript, self.readbacks, self.slots = [], {}, {}
         self.concerns: list[str] = []
-        self.promises: list[str] = []
         self.stats = Counter()
         self.end: str | None = None
         # verified | rep_unverified | wrong_person; a registry with no identity field has no gate (the PCP call)
@@ -117,10 +115,6 @@ class CallSession:
             {"name": "nudge_declined", "description": "Decline an open nudge on a field, with the reason.",
              "input_schema": obj({"field": {"type": "string", "enum": names}, "reason": s},
                                  ["field", "reason"])},
-            {"name": "promise", "description": "Something a person on the care team must do that you told them "
-                                                "would happen (call about cost, answer a question you couldn't). "
-                                                "Becomes a task; it does not stop the case.",
-             "input_schema": obj({"what": s}, ["what"])},
             {"name": "concern", "description": "Escalate a patient-safety or order issue a person must review "
                                                 "before the case continues. Not for cost questions or callbacks.",
              "input_schema": obj({"reason": s, "them_turn": s, "quote": s}, ["reason", "them_turn", "quote"])},
@@ -131,7 +125,7 @@ class CallSession:
 
     def handle(self, name: str, args: dict) -> str:
         fn = {"record": self.record, "case_details": self.case_details, "nudge_declined": self.nudge_declined,
-              "concern": self.concern, "promise": self.promise, "end_call": self.end_call}.get(name)
+              "concern": self.concern, "end_call": self.end_call}.get(name)
         if fn is None:
             return "rejected: unknown tool"
         try:
@@ -288,10 +282,6 @@ class CallSession:
         self.concerns.append(reason)
         return "ok"
 
-    def promise(self, what) -> str:
-        self.promises.append(what)
-        return "ok"
-
     def end_call(self, reason) -> str:
         if reason == "wrong_person":
             self._wrong_person()
@@ -361,5 +351,4 @@ class CallSession:
 
     def result(self) -> CallResult:
         return CallResult(list(self.transcript), self.readbacks, self.slots, list(self.concerns), self.identity,
-                          self.representative, self.end or "dropped", self.stats,
-                          list(self.promises))
+                          self.representative, self.end or "dropped", self.stats)

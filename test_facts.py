@@ -360,7 +360,7 @@ print("scope and tools: ok")
 # tool specs are valid Anthropic tool definitions and `record` takes the model's input as-is
 s = CallSession(PAT, DISCLOSE)
 specs = s.tool_specs()
-assert [t["name"] for t in specs] == ["record", "case_details", "readback", "nudge_declined", "promise", "concern", "end_call"]
+assert [t["name"] for t in specs] == ["record", "case_details", "readback", "nudge_declined", "concern", "end_call"]
 for t in specs:
     assert set(t) == {"name", "description", "input_schema"} and t["description"]
     assert t["input_schema"]["type"] == "object" and isinstance(t["input_schema"]["properties"], dict)
