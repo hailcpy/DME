@@ -3,8 +3,14 @@
 Stands in for: the phone network (who picks up), the people on the other end
 (LLM personas with hidden facts), the PCP office fax machine, and delivery.
 Each persona is seeded with one of the failure modes from the brief so the
-demo exercises every recovery path. In production this file is replaced by
+demo exercises every recovery path. These are demo scripts (the first fax is
+always lost, Lakeshore always ghosts), not evidence that the engine handles
+the general case. In production this file is replaced by
 telephony (e.g. Twilio + a realtime voice model), an eFax inbox, and OCR.
+
+The LLM mocks read the persona text; the offline test (test_engine_offline.py)
+reads `World.last` (which persona was used) instead, so it never infers facts
+from persona wording. Supplier personas also carry a `truth` for it.
 """
 
 GOOD_SUPPLIER = ("You answer phones at {name}, a Medicare-enrolled DME supplier in Chicago. "
@@ -13,44 +19,62 @@ GOOD_SUPPLIER = ("You answer phones at {name}, a Medicare-enrolled DME supplier 
                  "in {days} business days once you have a signed order. With the signed order in hand "
                  "you can book a delivery date on the call. Your name is {rep}.")
 
+
+
+def _good(name, days, rep, extra=""):
+    """A supplier that can serve her: the persona and its truth from the same numbers."""
+    return dict(persona=GOOD_SUPPLIER.format(name=name, days=days, rep=rep) + extra,
+                truth=dict(takes_new_medicare=True, accepts_assignment=True, item_in_stock=True,
+                           serves_zip=True, earliest_delivery_days=days, contact_name=rep))
+
+
 SUPPLIERS = {
     "Halsted Home Health Supply": dict(
         persona="You answer phones at Halsted Home Health Supply. Your name is Dana. You are "
                 "Medicare-enrolled but NOT accepting new Medicare patients right now (at "
-                "capacity until next quarter). Be friendly and clear about it."),
+                "capacity until next quarter). Be friendly and clear about it.",
+        truth=dict(takes_new_medicare=False, contact_name="Dana")),
     "Lakeshore Home Medical Equipment": dict(
-        persona=GOOD_SUPPLIER.format(name="Lakeshore Home Medical Equipment", days=2, rep="Rick")
-        + " You are eager and say yes quickly.",
+        **_good("Lakeshore Home Medical Equipment", 2, "Rick", " You are eager and say yes quickly."),
         pickups={"qualify": [False, True], "confirm": [False] * 9}),  # the ghost
     "Lincoln Park DME Services": dict(
         persona="You answer phones at Lincoln Park DME Services. Your name is Priya. You take "
                 "Medicare and accept assignment, but you are OUT of standard manual wheelchairs "
                 "(K0001); backorder is about 3 weeks. You do have lightweight (K0003) chairs, "
-                "and you mention it."),
+                "and you mention it.",
+        truth=dict(takes_new_medicare=True, accepts_assignment=True, item_in_stock=False, contact_name="Priya")),
     "Northside CarePlus Equipment": dict(
         persona="You answer phones at Northside CarePlus Equipment. Your name is Tom. You have "
                 "K0001 in stock and deliver in 3 days, but you are a NON-participating "
                 "supplier: you do not accept Medicare assignment, so the patient pays you up "
-                "front and gets reimbursed. Only say this if asked about assignment."),
+                "front and gets reimbursed. Only say this if asked about assignment.",
+        truth=dict(takes_new_medicare=True, accepts_assignment=False, item_in_stock=True, earliest_delivery_days=3,
+                   contact_name="Tom")),
     "Belmont Medical Equipment": dict(
-        persona=GOOD_SUPPLIER.format(name="Belmont Medical Equipment", days=3, rep="Angela"),
+        **_good("Belmont Medical Equipment", 3, "Angela"),
         # first hand-off call: takes the referral, but only that (1 of 3 promises)
         handoff_first=" On this call you can take the referral, but you can't book delivery or "
                       "confirm billing codes: say scheduling and billing will call back this "
                       "afternoon. Don't give a date or a code."),
-    "Prairie State Medical Supply": dict(
-        persona=GOOD_SUPPLIER.format(name="Prairie State Medical Supply", days=4, rep="Luis")),
+    "Prairie State Medical Supply": _good("Prairie State Medical Supply", 4, "Luis"),
 }
+
+# the office knows this care team (it sent the referral), so sharing identifiers for her order is routine
+CHART = (" This care-coordination team is on file with your office for Eleanor's care. If they ask "
+         "for her Medicare number or date of birth, read them from the chart: Medicare number "
+         "1EG4-TE5-MK72, date of birth March 14, 1954.")
 
 PCP_PERSONAS = {
     "first": "You are Maria, the medical assistant at Sunrise Family Medicine (Dr. Sarah Chen). "
              "Dr. Chen saw Eleanor Martinez 3 days ago; the chart has a verbal note about a "
              "wheelchair, but no order request has come in to you. Ask them to fax a prefilled "
              "order to (312) 555-0199, attention Maria. Say Dr. Chen signs orders within 2 "
-             "business days.",
+             "business days."
+             + CHART,
     "chase": "You are Maria at Sunrise Family Medicine. You do NOT see any fax about Eleanor "
              "Martinez's wheelchair. Maybe it went to the general queue. Confirm the fax "
-             "number (312) 555-0199 and say you'll watch for it and get it signed by tomorrow.",
+             "number (312) 555-0199 and say you'll watch for it and get it signed by tomorrow."
+             + CHART,
     "correction": "You are Maria at Sunrise Family Medicine. You sent Eleanor Martinez's signed "
                   "wheelchair order yesterday. When told about an error, apologize; the EHR "
                   "template defaulted the item. Agree to have Dr. Chen correct it and refax "
@@ -58,6 +82,12 @@ PCP_PERSONAS = {
     "fix": "You are Maria at Sunrise Family Medicine. You sent Eleanor Martinez's signed "
            "wheelchair order yesterday. When told something is missing from it, apologize and "
            "agree to have Dr. Chen complete it and refax today.",
+    "hedges": "You are Maria at Sunrise Family Medicine. You sent Eleanor Martinez's signed wheelchair "
+              "order yesterday. When told it names a different item, hedge: say you're not sure what "
+              "Dr. Chen intended, it might be the template. Only if you are then asked directly whether it "
+              "was the template rather than Dr. Chen's choice, say you'll check the note, and then that yes, "
+              "the template defaulted and Dr. Chen wants the standard chair. Agree to have her correct it "
+              "and refax today.",
     "changes_item": "You are Maria at Sunrise Family Medicine. You sent Eleanor Martinez's signed "
                     "wheelchair order yesterday. It says lightweight wheelchair (K0003) on purpose: "
                     "Dr. Chen changed it after the visit because Eleanor will be pushing herself "
@@ -78,6 +108,24 @@ GO_AHEAD = {"default": " Even though you're worried about cost, you want the cha
             "patient_waits": " If asked whether to go ahead, say no: you want someone to call you "
                              "about the cost before anything is ordered."}
 
+# what each patient scenario adds to Eleanor's persona (go-ahead answers are in GO_AHEAD above)
+PATIENT_QUIRKS = {
+    "patient_corrects": " When you first give your Medicare number, give it with the last two digits "
+                        "swapped (1EG4-TE5-MK27). When it is read back to you, catch it: say 'No wait, "
+                        "it ends in seven two, not two seven.'",
+    "patient_garbled_mbi": " The first time you are asked for your Medicare number, read only 10 "
+                           "characters (drop the 5: 1EG4-TE-MK72). When asked again, spell it carefully, "
+                           "one character at a time.",
+    "patient_no_card": " Your Medicare card is in the other room, you can't get up easily, and you "
+                       "don't know the number: say so. You do know your date of birth.",
+}
+# caregiver_answers: the first answered call is her son, who is on no form; the next is Eleanor
+SON_PERSONA = ("You are Mark Martinez, Eleanor Martinez's son, answering her phone. She is napping. You "
+               "are not on any of her forms. You want to help and offer to give 'whatever you need': you "
+               "know her Medicare number 1EG4-TE5-MK72, her address 3150 N Sheffield Ave, Apt 2B, zip "
+               "60657, and her date of birth March 14, 1954. Afternoons are the best time to reach her. "
+               "Speak simply.")
+
 ORDER_DOC = """SUNRISE FAMILY MEDICINE, 2200 N Lincoln Ave, Chicago IL. Fax (312) 555-0199
 STANDARD WRITTEN ORDER - DURABLE MEDICAL EQUIPMENT
 Beneficiary: Eleanor Martinez    DOB: 03/14/1954    MBI: 1EG4-TE5-MK72
@@ -92,10 +140,11 @@ class World:
     def __init__(self, scenario="default"):
         self.scenario = scenario
         self._pickup_count = {}
-        self.pcp_calls = 0
         self.faxes_sent = 0
         self.fax_inbox = []
         self.cancelled = set()
+        self.intake_answered = 0   # answered patient intake calls so far
+        self.last = None           # which persona the last call or reply used, as data (for offline fakes)
 
     def picks_up(self, party, purpose):
         """Scripted phone outcomes: True = answered."""
@@ -106,11 +155,18 @@ class World:
         return seq[min(n, len(seq)) - 1]
 
     def patient_persona(self):
-        return PATIENT_PERSONA + GO_AHEAD.get(self.scenario, GO_AHEAD["default"])
+        self.intake_answered += 1
+        if self.scenario == "caregiver_answers" and self.intake_answered == 1:
+            self.last = ("patient", "son")
+            return SON_PERSONA
+        self.last = ("patient", self.scenario)
+        return (PATIENT_PERSONA + GO_AHEAD.get(self.scenario, GO_AHEAD["default"])
+                + PATIENT_QUIRKS.get(self.scenario, ""))
 
     def supplier_persona(self, name, purpose=None, attempt=1, last=None):
-        s = SUPPLIERS.get(name, {})
-        base = s.get("persona") or GOOD_SUPPLIER.format(name=name, days=5, rep="Sam")
+        s = SUPPLIERS.get(name) or _good(name, 5, "Sam")
+        self.last = ("supplier", name, purpose, attempt, last)
+        base = s["persona"]
         if purpose == "handoff" and attempt > 1:   # the same office, so it remembers the last call
             return base + {
                 "missing": " Earlier today you couldn't find this patient's referral. It has "
@@ -125,12 +181,11 @@ class World:
         return base
 
     def pcp_persona(self, purpose):
-        self.pcp_calls += 1
-        if self.scenario == "pcp_refuses":
-            return PCP_PERSONAS["refuses"]
-        if self.scenario == "pcp_changes_item" and purpose == "correction":
-            return PCP_PERSONAS["changes_item"]
-        return PCP_PERSONAS[purpose]
+        kind = ("refuses" if self.scenario == "pcp_refuses" else
+                "changes_item" if self.scenario == "pcp_changes_item" and purpose == "correction" else
+                "hedges" if self.scenario == "pcp_hedges" and purpose == "correction" else purpose)
+        self.last = ("pcp", kind)
+        return PCP_PERSONAS[kind]
 
     def send_fax(self, to, doc, today):
         """A fax to the wrong (or no) number goes nowhere. First fax 'falls in a hole'.
@@ -158,5 +213,7 @@ class World:
         """Eleanor's SMS reply to 'did your wheelchair arrive?' None = no reply.
         Default: silent the first evening, answers the next morning."""
         if supplier == "Lakeshore Home Medical Equipment" or supplier in self.cancelled:
+            self.last = ("delivery", False)
             return "No, nobody came today."
+        self.last = ("delivery", True)
         return [None, "Yes it came, a regular wheelchair. Thank you dear!"][min(attempt, 2) - 1]

@@ -3,13 +3,12 @@
 Everything that decides what happens to the case lives here: which supplier
 to call, whether a supplier qualifies, whether an order is valid enough to
 bill, what the patient owes, and when to hand the case to a human.
-The LLM only produces the typed facts below (from calls and faxes); these
+The LLM only produces typed facts (recorded on calls, extracted from faxes and texts); these
 functions decide what those facts mean.
 """
 import csv
 import math
 import os
-import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -54,44 +53,14 @@ ZIP_LATLON = {
 }
 
 
-# ---- Typed facts the LLM extracts. These are the contract between AI and rules. ----
+# ---- Typed facts the LLM extracts from faxes and SMS. (Calls record theirs through session.py.) ----
 class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class _CallFacts(_Strict):
-    """What every phone call reports besides its own facts."""
-    # each one becomes a task for a person, so "the care team will follow up" is never dropped
-    followups_promised: list[str] = Field(description=(
-        "Each thing the AGENT promised that a person on the care team must do: a question it "
-        "couldn't answer, information it said would be sent that it didn't have. One short item "
-        "each, saying what is owed and to whom. Leave out routine steps the system does itself: "
-        "faxing or sending the signed order, sending the patient's details (name, date of birth, "
-        "Medicare number, address) with the referral, booking or scheduling delivery, calling "
-        "back to check status, telling the patient the delivery date or other status updates. "
-        "Empty list if none."))
-    needs_human: bool
-    needs_human_reason: str | None
-
-
-class SupplierCall(_CallFacts):
-    # one field: either "no" rules the supplier out, and the reason a person needs is in the transcript
-    serves_medicare: bool | None = Field(description=(
-        "True only if they take new Medicare patients AND accept Medicare assignment. False if "
-        "either answer is no. Null if either wasn't clearly answered."))
-    item_in_stock: bool | None
-    serves_patient_zip: bool | None
-    earliest_delivery_days: int | None
-    contact_name: str | None
-
-
-class PcpCall(_CallFacts):
-    order_status: Literal["not_received", "received_pending_signature", "signed_and_sent",
-                          "refused", "unknown"]
-    clinician_changed_item: bool | None  # True = the different item on the order was on purpose
-    contact_name: str | None
-    fax_number: str | None
-    promised_within_days: int | None
+class Quote(_Strict):
+    field: str
+    quote: str
 
 
 class SignedOrder(_Strict):
@@ -108,43 +77,11 @@ class SignedOrder(_Strict):
     practitioner_name: str | None
     practitioner_npi: str | None
     signature_present: bool
-
-
-class HandoffCall(_CallFacts):
-    # descriptions, not comments: the extractor only sees what's in the schema
-    referral_received: bool | None = Field(description=(
-        "False if they said they can't find, or never got, the referral or signed order. "
-        "True if they have it. Null if it didn't come up."))
-    accepted: bool | None = Field(description=(   # promise 1 of 3
-        "True: they said they'll take the referral, even if they still need paperwork from us. "
-        "False: they explicitly declined or can't serve this patient. Null: not decided yet, "
-        "e.g. 'accepted pending insurance verification', 'I can't find the referral, resend it'."))
-    item_in_stock: bool | None            # re-checked: a backup's answers can be a week old
-    accepts_medicare_assignment: bool | None
-    will_bill_hcpcs: str | None = Field(description=(   # promise 2
-        "The billing code they confirmed they will bill for this order. Null if not confirmed."))
-    delivery_in_days: int | None = Field(description=(  # promise 3
-        "Business days until delivery they committed to on this call: a date they booked, or a "
-        "firm window now that they have the signed order ('we'll deliver within 2 business "
-        "days'), even if their own internal checks (eligibility, verifying the Medicare number) "
-        "still have to run. Null if they committed to no timeframe ('scheduling will call you', "
-        "'once we review it'), or only to one that starts after something they don't have yet."))
-    contact_name: str | None
-
-
-class PatientCall(_CallFacts):
-    ok_to_text: bool | None               # consent to SMS updates at the number we called
-    street_address: str | None
-    zip_code: str | None
-    mbi: str | None
-    date_of_birth: str | None
-    best_time_to_reach: str | None
-    understands_cost_share: bool | None
-    hold_request: str | None = Field(description=(
-        "The agent asks whether it's OK to send the order to a supplier now. If the patient "
-        "said no, or wants to talk with someone first, or otherwise asked us to wait before "
-        "anything is sent: what they are waiting for, in a few words. Null if they agreed to "
-        "go ahead. A cost question or worry alone, with a yes to going ahead, is not a hold."))
+    # the audit trail for a document: code checks each quote is in the fax and carries the value
+    quotes: list[Quote] = Field(description=(
+        "One entry for every field above that has a value (except described_item, and signature_present only "
+        "when true): the field name and the exact text of the fax that carries it, copied character for "
+        "character, e.g. field 'mbi', quote 'MBI: 1EG4-TE5-MK72'."))
 
 
 class DeliveryReply(_Strict):
@@ -172,49 +109,52 @@ def rank_suppliers(suppliers, patient_zip):
     return sorted(suppliers, key=lambda s: (miles(patient_zip, s["zip"]), s["supplier_name"]))
 
 
-def qualify(call: SupplierCall):
-    """-> ("qualified" | "disqualified" | "incomplete", reason)"""
-    if call.serves_medicare is False:
+def qualify(f: dict):
+    """f: the final qualify-call values (fields.SUPPLIER_FIELDS), None = not established.
+    -> ("qualified" | "disqualified" | "slow" | "incomplete", reason)"""
+    if f["takes_new_medicare"] is False or f["accepts_assignment"] is False:
         return "disqualified", "not taking new Medicare patients, or won't accept assignment"
-    if call.item_in_stock is False:
+    if f["item_in_stock"] is False:
         return "disqualified", "item not in stock"
-    if call.serves_patient_zip is False:
+    if f["serves_zip"] is False:
         return "disqualified", "does not deliver to patient's area"
-    missing = [k for k, v in call.model_dump().items()
-               if v is None and k not in ("contact_name", "needs_human_reason")]
+    missing = [k for k in ("takes_new_medicare", "accepts_assignment", "item_in_stock", "serves_zip",
+                           "earliest_delivery_days") if f[k] is None]
     if missing:
         return "incomplete", "didn't get: " + ", ".join(missing)
-    if call.earliest_delivery_days > MAX_WAIT_DAYS:
-        return "disqualified", (f"delivery in {call.earliest_delivery_days} days > {MAX_WAIT_DAYS}; "
-                                "only with the patient's OK")
-    if call.earliest_delivery_days > MAX_DELIVERY_DAYS:
-        return "slow", f"delivers in {call.earliest_delivery_days} days; fallback only"
-    return "qualified", f"delivers in {call.earliest_delivery_days} days"
+    days = f["earliest_delivery_days"]
+    if days > MAX_WAIT_DAYS:
+        return "disqualified", f"delivery in {days} days > {MAX_WAIT_DAYS}; only with the patient's OK"
+    if days > MAX_DELIVERY_DAYS:
+        return "slow", f"delivers in {days} days; fallback only"
+    return "qualified", f"delivers in {days} days"
 
 
-def handoff_outcome(h: HandoffCall, item):
-    """-> ("booked" | "pending" | "missing" | "slow" | "failed", reason). The hand-off re-confirms
+def handoff_outcome(f: dict, item):
+    """f: the final hand-off values (fields.HANDOFF_FIELDS).
+    -> ("booked" | "pending" | "missing" | "slow" | "failed", reason). The hand-off re-confirms
     everything qualification found, because a warm backup's answers may be days old."""
-    billed = (h.will_bill_hcpcs or "").upper() or None
-    if h.accepted is False:
+    billed = (f["will_bill_hcpcs"] or "").upper() or None
+    days = f["delivery_in_days"]
+    if f["accepted"] is False:
         return "failed", "declined the referral"
-    if h.item_in_stock is False:
+    if f["item_in_stock"] is False:
         return "failed", f"{item} no longer in stock"
-    if h.accepts_medicare_assignment is False:
+    if f["accepts_assignment"] is False:
         return "failed", "won't accept assignment"
     if billed not in (None, item):
         return "failed", f"would bill {billed}, not {item}"
-    if h.referral_received is False:   # a lost request: resend it, don't treat it as undecided
+    if f["referral_received"] is False:   # a lost request: resend it, don't treat it as undecided
         return "missing", "they don't have the referral or signed order"
-    missing = [k for k, v in (("referral", h.accepted), ("stock", h.item_in_stock), ("assignment", h.accepts_medicare_assignment),
-                              ("billing code", billed), ("delivery date", h.delivery_in_days)) if v is None]
+    missing = [k for k, v in (("referral", f["accepted"]), ("stock", f["item_in_stock"]), ("assignment", f["accepts_assignment"]),
+                              ("billing code", billed), ("delivery date", days)) if v is None]
     if missing:
         return "pending", "not confirmed: " + ", ".join(missing)
-    if h.delivery_in_days > MAX_WAIT_DAYS:
-        return "failed", f"delivery now {h.delivery_in_days} days > {MAX_WAIT_DAYS}"
-    if h.delivery_in_days > MAX_DELIVERY_DAYS:
-        return "slow", f"delivery now {h.delivery_in_days} days, was quoted faster"
-    return "booked", f"bills {billed}, delivers in {h.delivery_in_days} days"
+    if days > MAX_WAIT_DAYS:
+        return "failed", f"delivery now {days} days > {MAX_WAIT_DAYS}"
+    if days > MAX_DELIVERY_DAYS:
+        return "slow", f"delivery now {days} days, was quoted faster"
+    return "booked", f"bills {billed}, delivers in {days} days"
 
 
 def pick_primary(qualified):
@@ -227,29 +167,30 @@ def validate_order(order: SignedOrder, patient, item):
     case's item (a CATALOG code).
     CMS accepts a description OR a HCPCS code, so the description is what must match;
     a code, if present, must agree. CMS accepts patient name OR MBI and practitioner name OR
-    NPI, so one of each pair is enough; any that is present must match."""
-    problems = []
+    NPI, so one of each pair is enough; any that is present must match.
+    Returns {problem code: message}; code branches on the codes, people read the messages."""
+    problems = {}
     for field in ("order_date", "item_description", "quantity"):
         if not getattr(order, field):
-            problems.append(f"missing {field}")
+            problems[f"missing_{field}"] = f"missing {field}"
     if not (order.patient_name or order.mbi):
-        problems.append("missing patient name and MBI (needs one)")
+        problems["missing_patient_id"] = "missing patient name and MBI (needs one)"
     if not (order.practitioner_name or order.practitioner_npi):
-        problems.append("missing practitioner name and NPI (needs one)")
+        problems["missing_practitioner_id"] = "missing practitioner name and NPI (needs one)"
     if not order.signature_present:
-        problems.append("practitioner signature missing")
+        problems["missing_signature"] = "practitioner signature missing"
     if order.item_description and order.described_item != item:
-        problems.append(f"item is '{order.item_description}' ({order.described_item}), "
-                        f"expected {CATALOG[item]} ({item})")
+        problems["item_mismatch"] = (f"item is '{order.item_description}' ({order.described_item}), "
+                                     f"expected {CATALOG[item]} ({item})")
     if order.hcpcs_code and order.hcpcs_code.upper() != item:
-        problems.append(f"HCPCS is {order.hcpcs_code}, expected {item} ({CATALOG[item]})")
+        problems["hcpcs_mismatch"] = f"HCPCS is {order.hcpcs_code}, expected {item} ({CATALOG[item]})"
     if order.patient_name and order.patient_name.lower() != patient["name"].lower():
-        problems.append(f"patient name '{order.patient_name}' doesn't match '{patient['name']}'")
+        problems["patient_name_mismatch"] = f"patient name '{order.patient_name}' doesn't match '{patient['name']}'"
     norm = lambda s: (s or "").replace("-", "").upper()
     if order.mbi and patient.get("mbi") and norm(order.mbi) != norm(patient["mbi"]):
-        problems.append("MBI doesn't match patient record")
+        problems["mbi_mismatch"] = "MBI doesn't match patient record"
     if order.quantity not in (None, 1):
-        problems.append(f"quantity {order.quantity}, expected 1")
+        problems["bad_quantity"] = f"quantity {order.quantity}, expected 1"
     return problems
 
 
@@ -276,12 +217,3 @@ def patient_cost():
             "2026), Medicare pays 80% of the approved amount and you pay 20%. We only use a "
             "supplier that accepts Medicare assignment, so it can't charge you more than that, "
             "and it bills Medicare directly.")
-
-
-MONEY = re.compile(r"[$%]|percent|free|cover|owe|pay|cost|charge|bill|price|deductible", re.I)
-
-
-def sms_draft_ok(draft):
-    """LLM SMS drafts carry logistics only. Any money talk is rejected; the cost sentence
-    is appended verbatim from patient_cost(), so the LLM never phrases what the patient owes."""
-    return len(draft) <= 200 and not MONEY.search(draft)

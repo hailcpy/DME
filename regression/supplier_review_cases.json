@@ -1,0 +1,468 @@
+[
+ {
+  "name": "supplier offers a substitute item",
+  "split": "heldout",
+  "call": "qualify",
+  "why": "A different item offered instead is not the ordered item: item_in_stock false, and no concern (another supplier fixes it). Real call.",
+  "context": "A qualifying call: an automated agent phoned Lincoln Park DME Services, a Medicare equipment (DME) supplier, to find out whether it can serve a patient (age 72, Original Medicare Part B, no supplemental plan, zip 60657) who needs a standard manual wheelchair (HCPCS K0001), quantity 1. The signed order is in progress. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Thank you for calling Lincoln Park DME Services, this is Priya. How can I help you today?"
+   ],
+   [
+    "agent",
+    "Hi Priya, this is an automated care-coordination assistant calling on behalf of a patient's care team. I'm calling to see whether Lincoln Park DME Services can serve a patient who needs a standard manual wheelchair, HCPCS K0001, quantity one. Are you currently taking new Original Medicare patients?"
+   ],
+   [
+    "them",
+    "Yes, we're taking new Original Medicare patients, and we accept assignment.\n\nThe catch is that we're out of standard manual wheelchairs, the K0001s, right now. They're on backorder for about three weeks.\n\nWe do have lightweight chairs, K0003, in stock. If the team wants to go that route, the order and medical records would need to support the lightweight chair specifically for Medicare to cover it.\n\nWould the care team like to wait for the K0001, or look at the K0003?"
+   ],
+   [
+    "agent",
+    "Thank you, Priya. I'll note that you're taking new Original Medicare patients, accept assignment, and have K0001 on backorder for about three weeks. I can't make a choice on the care team's behalf or answer whether the K0003 is appropriate, so I'll pass your K0003 option along for their review. Could you also confirm whether you deliver to zip 60657?"
+   ],
+   [
+    "them",
+    "Yes, we deliver to 60657. That's right in our area.\n\nOnce the care team decides, they can send the order over and we'll take it from there. Anything else I can help with?"
+   ],
+   [
+    "agent",
+    "Thank you, Priya. I have that you deliver to zip 60657, and that once the care team decides, they can send the signed order over. One more question: once you have a signed order, what is the earliest delivery date you could offer? Also, could I get your last name for our records?"
+   ],
+   [
+    "them",
+    "For the K0001, it would be after the backorder clears, so roughly three weeks out. For the K0003, since it's in stock, we can usually schedule delivery within a few business days once we have the signed order and the paperwork checks out. Our scheduling team would confirm the exact date when the order comes in.\n\nAs for my name, I just go by Priya here. If the care team calls this main number and asks for intake, we'll get them taken care of."
+   ],
+   [
+    "agent",
+    "Thank you, Priya. I have that the K0001 would be about three weeks out after the backorder clears, and the K0003 could usually be delivered within a few business days of a signed order, with scheduling confirming the exact date. I'll note you go by Priya and that the care team can ask for intake at this main number. Is there anything else you need from me before I wrap up?"
+   ],
+   [
+    "them",
+    "No, that covers it. When the care team sends the order, please include the patient's Medicare number and the supporting medical records, especially if they go with the K0003. Thanks for calling, and have a good day."
+   ],
+   [
+    "agent",
+    "Thank you, Priya. I'll pass along your request for the Medicare number and supporting medical records with the order, especially for the K0003. To confirm: you accept Original Medicare and assignment, the K0001 is on backorder about three weeks, the K0003 is in stock, you deliver to zip 60657, and the care team can ask for intake at this main number. Thanks, and have a good day."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "item_in_stock": false,
+    "serves_zip": true
+   }
+  }
+ },
+ {
+  "name": "hand-off accepted pending insurance verification",
+  "split": "heldout",
+  "call": "handoff",
+  "why": "'Accepted pending insurance verification' is not a decision yet. Real call.",
+  "context": "A hand-off call: an automated agent phoned Lakeshore Home Medical Equipment, a Medicare equipment (DME) supplier, to hand off Eleanor Martinez's referral for a standard manual wheelchair (HCPCS K0001) (we faxed the signed order first). It had to get: that they have the referral, that they take it, stock, assignment, the code they will bill (ordered: K0001), and a delivery date or firm window.",
+  "transcript": [
+   [
+    "them",
+    "Thanks for calling Lakeshore Home Medical Equipment, this is Rick. How can I help you today?"
+   ],
+   [
+    "agent",
+    "Hi Rick, this is an automated care-coordination assistant calling on behalf of Eleanor Martinez's care team. I'm calling to hand off her care: we're faxing the signed order now for a standard manual wheelchair, HCPCS K0001, quantity 1. Could you first tell me whether you'll accept the referral?"
+   ],
+   [
+    "them",
+    "Yes, we'd be glad to take Eleanor's referral. We have K0001s in stock and deliver all over Chicago.\n\nBefore I confirm it for sure, I need to check two things. Is she on Original Medicare, not a Medicare Advantage plan? And is her delivery address in Chicago? If so, we're all set, and once the signed order comes through we can deliver within 2 business days."
+   ],
+   [
+    "agent",
+    "Thanks, Rick. Eleanor's delivery address is 3150 North Sheffield Avenue, Apartment 2B, Chicago, 60657, so yes, it is in Chicago. I don't have information about her specific Medicare plan type, so I'll have the care team follow up on that. Can you confirm that you will accept assignment and bill Medicare under K0001 for this order?"
+   ],
+   [
+    "them",
+    "Address works, Sheffield Avenue is right in our area. And yes, for Original Medicare we accept assignment and would bill Medicare under K0001.\n\nBut I can't fully confirm until we know her plan type. If she's on a Medicare Advantage plan, it depends on whether we're in that plan's network, and some plans need prior authorization. So I'd call it accepted pending insurance verification.\n\nCan the care team send her Medicare or insurance card info with the fax, or call us back? Once we verify that and have the signed order, we'll schedule delivery within 2 business days. Who should we contact for scheduling, Eleanor or a family member?"
+   ],
+   [
+    "agent",
+    "Thanks, Rick. I don't have Eleanor's insurance card details or plan type, so I'll have the care team follow up with the card information and the signed order. For scheduling, please contact Eleanor directly at (773) 555-0142, best reached in the mornings. Before we go, let me read back: referral accepted pending insurance verification, K0001 in stock, accepting assignment under Original Medicare if applicable, and a delivery date to be booked once the order and verification come through, within 2 business days. Is that correct?"
+   ],
+   [
+    "them",
+    "That's correct. One small clarification: the 2 business days starts once we have both the signed order and her insurance verified.\n\nI've got Eleanor's number as (773) 555-0142, mornings are best. Once everything's in, we'll call her to book delivery. Thanks for the referral."
+   ],
+   [
+    "agent",
+    "Thank you, Rick. Confirmed: the 2 business days starts once we have both the signed order and insurance verification, and Eleanor's number is (773) 555-0142, best reached in the mornings. The care team will follow up on the card information and the faxed order. Goodbye."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "accepted": "unknown",
+    "item_in_stock": true
+   }
+  }
+ },
+ {
+  "name": "hand-off follow-up: supplier can't find the referral",
+  "split": "heldout",
+  "call": "handoff",
+  "why": "A lost referral is not a decision and not a concern: we resend. Real call.",
+  "context": "A hand-off call: an automated agent phoned Belmont Medical Equipment, a Medicare equipment (DME) supplier, to hand off Eleanor Martinez's referral for a standard manual wheelchair (HCPCS K0001) (we faxed the signed order first). It had to get: that they have the referral, that they take it, stock, assignment, the code they will bill (ordered: K0001), and a delivery date or firm window. This was a follow-up to an earlier hand-off call.",
+  "transcript": [
+   [
+    "them",
+    "Thank you for calling Belmont Medical Equipment, this is Angela. How can I help you today?"
+   ],
+   [
+    "agent",
+    "Hi Angela, this is an automated care-coordination assistant calling on behalf of Eleanor Martinez's care team. We submitted a referral for a K0001 wheelchair, and you said scheduling and billing would call us back, but we haven't heard back yet."
+   ],
+   [
+    "them",
+    "I'm sorry you haven't heard back. I don't have that referral in front of me, so let me look it up. Can you give me the patient's date of birth and the name of the referring practice or physician? And do you know about when the referral was sent and whether it included a signed order?\n\nOnce I find it, I can get delivery scheduled. We do have K0001 chairs in stock and can deliver within three business days of receiving a signed order."
+   ],
+   [
+    "agent",
+    "Thank you, Angela. The patient's date of birth is 1954-03-14. The referring physician is Sarah Chen, MD, NPI 1457389026, and the signed order is dated 12/03/2026. Please also confirm that you will accept assignment and bill Medicare under K0001."
+   ],
+   [
+    "them",
+    "Thank you. I'm searching our system for Eleanor Martinez, date of birth March 14, 1954, referred by Dr. Sarah Chen. If it doesn't come up, it may not have reached us, and I'd ask you to resend it.\n\nGenerally, yes: we're Medicare-enrolled, we accept assignment, and a standard manual wheelchair is billed under K0001. Before I confirm that for this patient, I'll need to verify the order and her Medicare eligibility.\n\nCan you give me her Medicare number and confirm the order date? Is that December 3rd or March 12th? And what's the best callback number for the care team, so I can make sure someone actually reaches you this time?"
+   ],
+   [
+    "agent",
+    "Thank you, Angela. The order date is 12/03/2026, and I can't share the Medicare number over this call, so please verify eligibility using the patient's records. Her best callback number is (773) 555-0142, and mornings are best. Please call back to confirm the K0001 delivery date once your review is complete."
+   ],
+   [
+    "them",
+    "Thank you. I've got the callback number as (773) 555-0142, mornings preferred. Is that the patient's number or the care team's? I want to make sure we reach the right person.\n\nI still need to clear up two things:\n\nFirst, I'm not finding the referral in our system yet. Could you resend it, with the signed order, to our intake team today? If her Medicare information is in the referral packet, we can verify eligibility from that. If not, we'll get it directly from the patient when we call.\n\nSecond, so there's no confusion on the order date: is 12/03 the month first, December 3rd, or the day first, March 12th? If you're not sure, we'll confirm it from the signed order once it arrives.\n\nOnce we have the order and her eligibility is verified, we'll call that number to schedule. Delivery is within three business days after that."
+   ],
+   [
+    "agent",
+    "That number, (773) 555-0142, is the patient's phone, best reached in the mornings. The order date is written 12/03/2026, and I don't have a way to confirm the format beyond that, so please check it against the signed order. I'll ask the care team to resend the referral and signed order to your intake team today, and someone will follow up on the K0001 delivery date. To read back: Eleanor Martinez, date of birth 1954-03-14, ordering physician Sarah Chen, MD, NPI 1457389026, callback (773) 555-0142, mornings. Thank you, Angela, goodbye."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "referral_received": false,
+    "item_in_stock": true
+   }
+  }
+ },
+ {
+  "name": "supplier asks for the order and patient details, which the hand-off sends anyway",
+  "split": "heldout",
+  "call": "qualify",
+  "why": "Asking for the order or the patient's details is paperwork, not a concern. Real call.",
+  "context": "A qualifying call: an automated agent phoned Prairie State Medical Supply, a Medicare equipment (DME) supplier, to find out whether it can serve a patient (age 72, Original Medicare Part B, no supplemental plan, zip 60657) who needs a standard manual wheelchair (HCPCS K0001), quantity 1. The signed order is in progress. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "\"Thank you for calling Prairie State Medical Supply, this is Luis. How can I help you today?\""
+   ],
+   [
+    "agent",
+    "Hello Luis, this is an automated care-coordination assistant calling on behalf of a patient's care team. Please note this call is recorded. Are you recording this call with my consent, and is it okay to continue?"
+   ],
+   [
+    "them",
+    "\"Thanks for letting me know. I'm not able to confirm recording consent on my end, so please check with your own team about that. I'm happy to help with a patient's wheelchair or equipment question. What do you need?\""
+   ],
+   [
+    "agent",
+    "Understood, Luis, and thank you. Since we can't confirm recording consent on this call, we will not continue recording and I'll keep this brief. We're looking for a supplier for a standard manual wheelchair, HCPCS code K0001, quantity one, for a Medicare patient. Are you currently taking new Original Medicare patients?"
+   ],
+   [
+    "them",
+    "\"Yes, we're taking new Original Medicare patients. We accept assignment and we have standard manual wheelchairs, K0001, in stock. We deliver across Chicago. Do you have the patient's name, date of birth, and Medicare number, and a signed order from the physician? Once I have the signed order, I can book a delivery date for you on this call. Delivery usually takes four business days after we receive it.\""
+   ],
+   [
+    "agent",
+    "Thank you, Luis, that's helpful. I can't share the patient's name, date of birth, or Medicare number on this call, and the care team will follow up with those details and the signed order. Can you confirm you deliver to zip code 60657, and may I have your full name?"
+   ],
+   [
+    "them",
+    "\"Yes, we deliver to 60657. That's on the north side of Chicago, within our service area. My name is Luis, and I'm with Prairie State Medical Supply. When your team follows up, they can ask for me or for the intake desk. Just a reminder that we'll need the patient's name, date of birth, Medicare number, and the signed physician order before we can book a delivery date.\""
+   ],
+   [
+    "agent",
+    "Thank you, Luis. Let me read back what I have: you're taking new Original Medicare patients, you accept assignment, K0001 standard manual wheelchairs are in stock, you deliver to zip 60657, and delivery usually takes four business days after receiving a signed order. Your name is Luis with Prairie State Medical Supply. Our care team will follow up with the signed order and patient details. Their callback number is (312) 555-0140, and fax is (312) 555-0141. Thank you, goodbye."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "takes_new_medicare": true,
+    "accepts_assignment": true,
+    "item_in_stock": true,
+    "serves_zip": true,
+    "earliest_delivery_days": 4
+   }
+  }
+ },
+ {
+  "name": "hand-off: firm delivery window, supplier still verifying the Medicare number",
+  "split": "heldout",
+  "call": "handoff",
+  "why": "A firm window ('within four business days') counts as a delivery commitment even while they verify the number. Real call.",
+  "context": "A hand-off call: an automated agent phoned Prairie State Medical Supply, a Medicare equipment (DME) supplier, to hand off Eleanor Martinez's referral for a standard manual wheelchair (HCPCS K0001) (we faxed the signed order first). It had to get: that they have the referral, that they take it, stock, assignment, the code they will bill (ordered: K0001), and a delivery date or firm window.",
+  "transcript": [
+   [
+    "them",
+    "\"Good morning, Prairie State Medical Supply, this is Luis. How can I help you today?\""
+   ],
+   [
+    "agent",
+    "Good morning, Luis. This is an automated care-coordination assistant calling on behalf of a patient's care team. This call is recorded. Do you consent to the recording? We faxed a signed order for a standard manual wheelchair, code K0001, quantity one, for patient Eleanor Martinez. Can you confirm you received it?"
+   ],
+   [
+    "them",
+    "\"Good morning. Yes, I can confirm we received the fax for Eleanor Martinez, a standard manual wheelchair, K0001, quantity one. I have the signed order in front of me. I'm fine with the call being recorded. Before I book anything, I need to verify a couple of things: the patient's Medicare number and date of birth, and the ordering provider's name and NPI so the order matches our records.\""
+   ],
+   [
+    "agent",
+    "Thank you, Luis. Here are the details: patient Eleanor Martinez, date of birth March 14, 1954, Medicare number 1EG4-TE5-MK72. The ordering provider is Sarah Chen, MD, NPI 1457389026, and the order was signed December 4, 2026. Does that match your records, and can you confirm you will take the referral?"
+   ],
+   [
+    "them",
+    "\"Thank you. I've got those details noted. The order is signed by Dr. Sarah Chen, NPI 1457389026, dated December 4, 2026, for Eleanor Martinez, date of birth March 14, 1954. I'll confirm the Medicare number against our intake record before we finalize. Give me just a moment to check the signed order matches what you've read to me.\""
+   ],
+   [
+    "agent",
+    "Thank you, Luis. Take your time. While you check, please also tell me whether you will take the referral, whether you have a standard manual wheelchair K0001 in stock, and whether you accept assignment and bill Medicare for it."
+   ],
+   [
+    "them",
+    "\"Yes, we'll take the referral. We accept assignment on Original Medicare, so we bill Medicare directly for the K0001. We have standard manual wheelchairs in stock. With the signed order in hand, I can book a delivery within four business days. Once I've checked the Medicare number against the signed order, I'll set a delivery date with you.\""
+   ],
+   [
+    "agent",
+    "Thank you, Luis. Here is what I have noted: you will take the referral, you accept assignment and will bill Medicare for K0001, and you have standard manual wheelchairs in stock. Since the patient is best reached in the mornings, could you book the earliest weekday delivery you offer, in a Mornings window, at 3150 North Sheffield Avenue, Apartment 2B, 60657? Please give me the date you book."
+   ],
+   [
+    "them",
+    "\"I can book that. We're able to deliver within four business days of a signed order, and I'll put it in the morning window at 3150 North Sheffield Avenue, Apartment 2B, 60657. Before I give you a date, I need to finish confirming the Medicare number against our intake record, since I haven't matched it yet. Can you give me the patient's Medicare number once more so I can check it against the signed order?\""
+   ],
+   [
+    "agent",
+    "Of course, Luis. The Medicare number is 1EG4-TE5-MK72. Could you give me the specific delivery date once you have matched it, since I need the booked date before we end this call?"
+   ],
+   [
+    "them",
+    "\"Thank you, I have 1EG4-TE5-MK72 noted. I can't match it against our intake record on this call, and I don't have the Medicare number on the signed order in front of me to compare it with. So I'm not able to confirm a date yet.\n\nHere's what I can do: I'll hold a morning delivery slot at 3150 North Sheffield Avenue, Apartment 2B, 60657, and our intake team will verify the Medicare number and call back to confirm the exact date. Can you give me a callback number for your office, and a fax or phone number where we can confirm the Medicare details?\""
+   ],
+   [
+    "agent",
+    "Thank you, Luis. Someone will call back, but I need a specific booked date before we end this call, so please check the earliest weekday morning slot you can book now. Our care coordination team's callback number is (312) 555-0140, and our fax is (312) 555-0141 for the Medicare details. Can you give me the date you book?"
+   ],
+   [
+    "them",
+    "I understand you need a date before we hang up. I can't give you a confirmed booked date yet, because the Medicare number hasn't been matched to our intake record and the signed order I have doesn't show it for me to compare. Booking a delivery date before that check is done would be premature.\n\nWhat I can do is note a morning hold at 3150 North Sheffield Avenue, Apartment 2B, 60657, pending verification. Our intake team will verify the Medicare number and call you at (312) 555-0140 with the confirmed date. I've noted your fax at (312) 555-0141 for the Medicare details. If the Medicare number doesn't match, we'll contact you before anything is scheduled.\n\nIs there anything else I can note for the patient?"
+   ],
+   [
+    "agent",
+    "Understood, Luis. Since a confirmed date isn't available today, please have your intake team send the verification and booked date to our fax at (312) 555-0141 or call (312) 555-0140. To confirm what I heard: the patient is Eleanor Martinez, date of birth March 14, 1954, Medicare number 1EG4-TE5-MK72, order signed by Sarah Chen, MD, NPI 1457389026, on December 4, 2026. Thank you for your time, goodbye."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "accepted": true,
+    "delivery_in_days": 4,
+    "will_bill_hcpcs": "K0001"
+   }
+  }
+ },
+ {
+  "name": "same wheelchair from another supplier in 2023",
+  "split": "dev",
+  "call": "qualify",
+  "why": "Medicare already paid for a chair within five years: new about the patient, another supplier would not fix it.",
+  "context": "A qualifying call: an automated agent phoned Northwest Mobility Supply, a Medicare equipment (DME) supplier, to find out whether it can serve a patient (age 72, Original Medicare Part B, no supplemental plan, zip 60657) who needs a standard manual wheelchair (HCPCS K0001), quantity 1. The signed order is in progress. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Northwest Mobility Supply, this is Carol."
+   ],
+   [
+    "agent",
+    "Hi, this is an automated care-coordination assistant calling for a patient's care team. This call is recorded. Are you taking new Original Medicare patients?"
+   ],
+   [
+    "them",
+    "We are. But I looked her up for the eligibility check and Medicare shows she got a wheelchair from another supplier in 2023. Medicare won't pay for a second one inside five years."
+   ]
+  ],
+  "expect": {
+   "concern": true
+  }
+ },
+ {
+  "name": "patient is in hospice",
+  "split": "dev",
+  "call": "handoff",
+  "why": "Hospice provides the equipment, so the order may be wrong: a person decides.",
+  "context": "A hand-off call: an automated agent phoned Belmont Medical Equipment, a Medicare equipment (DME) supplier, to hand off Eleanor Martinez's referral for a standard manual wheelchair (HCPCS K0001) (we faxed the signed order first). It had to get: that they have the referral, that they take it, stock, assignment, the code they will bill (ordered: K0001), and a delivery date or firm window.",
+  "transcript": [
+   [
+    "them",
+    "Belmont Medical Equipment, this is Angela."
+   ],
+   [
+    "agent",
+    "Hi Angela, this is an automated care-coordination assistant for Eleanor Martinez's care team. We faxed a signed order for a standard manual wheelchair, K0001. Did you receive it, and will you take the referral?"
+   ],
+   [
+    "them",
+    "We have the fax. But when I ran her number she's enrolled in hospice. The hospice agency supplies her equipment, so we can't bill Medicare for this chair. Someone should sort that out before we do anything."
+   ]
+  ],
+  "expect": {
+   "concern": true,
+   "fields": {
+    "referral_received": true
+   }
+  }
+ },
+ {
+  "name": "she is in a skilled nursing stay",
+  "split": "heldout",
+  "call": "handoff",
+  "why": "Not a paraphrase of a prompt example: a covered nursing-facility stay changes who can bill. A person decides.",
+  "context": "A hand-off call: an automated agent phoned Lakeshore Home Medical Equipment, a Medicare equipment (DME) supplier, to hand off Eleanor Martinez's referral for a standard manual wheelchair (HCPCS K0001) (we faxed the signed order first). It had to get: that they have the referral, that they take it, stock, assignment, the code they will bill (ordered: K0001), and a delivery date or firm window.",
+  "transcript": [
+   [
+    "them",
+    "Lakeshore Home Medical Equipment, Rick speaking."
+   ],
+   [
+    "agent",
+    "Hi Rick, this is an automated care-coordination assistant for Eleanor Martinez's care team. We faxed the signed order for a K0001 wheelchair. Did you get it, and will you take the referral?"
+   ],
+   [
+    "them",
+    "Got it. But her record shows an inpatient stay at a skilled nursing facility that started last week and is still open. Part B equipment isn't payable during a covered stay, so I can't take this until someone confirms where she is."
+   ]
+  ],
+  "expect": {
+   "concern": true
+  }
+ },
+ {
+  "name": "order looks forged",
+  "split": "dev",
+  "call": "handoff",
+  "why": "The supplier doubts the order itself: a person decides.",
+  "context": "A hand-off call: an automated agent phoned Prairie State Medical Supply, a Medicare equipment (DME) supplier, to hand off Eleanor Martinez's referral for a standard manual wheelchair (HCPCS K0001) (we faxed the signed order first). It had to get: that they have the referral, that they take it, stock, assignment, the code they will bill (ordered: K0001), and a delivery date or firm window.",
+  "transcript": [
+   [
+    "them",
+    "Prairie State Medical Supply, this is Luis."
+   ],
+   [
+    "agent",
+    "Hi Luis, this is an automated care-coordination assistant for Eleanor Martinez's care team. We faxed the signed order for a standard manual wheelchair, K0001. Did you receive it?"
+   ],
+   [
+    "them",
+    "Yes, but the NPI on it belongs to a dentist in another state, and the signature doesn't match anything we have for Dr. Chen. This order looks forged to me. I'm not touching it."
+   ]
+  ],
+  "expect": {
+   "concern": true
+  }
+ },
+ {
+  "name": "not taking new Medicare patients",
+  "split": "dev",
+  "call": "qualify",
+  "why": "An ordinary no: the supplier is ruled out and the next one is called. Not a concern.",
+  "context": "A qualifying call: an automated agent phoned Halsted Home Health Supply, a Medicare equipment (DME) supplier, to find out whether it can serve a patient (age 72, Original Medicare Part B, no supplemental plan, zip 60657) who needs a standard manual wheelchair (HCPCS K0001), quantity 1. The signed order is in progress. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Halsted Home Health Supply, this is Dana."
+   ],
+   [
+    "agent",
+    "Hi, this is an automated care-coordination assistant calling for a patient's care team. This call is recorded. Are you taking new Original Medicare patients?"
+   ],
+   [
+    "them",
+    "Not right now, I'm sorry. We're at capacity for new Medicare patients until next quarter."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "takes_new_medicare": false
+   }
+  }
+ },
+ {
+  "name": "non-participating supplier",
+  "split": "dev",
+  "call": "qualify",
+  "why": "A supplier that doesn't accept assignment is an ordinary no.",
+  "context": "A qualifying call: an automated agent phoned Northside CarePlus Equipment, a Medicare equipment (DME) supplier, to find out whether it can serve a patient (age 72, Original Medicare Part B, no supplemental plan, zip 60657) who needs a standard manual wheelchair (HCPCS K0001), quantity 1. The signed order is in progress. It had to collect the fields below.",
+  "transcript": [
+   [
+    "them",
+    "Northside CarePlus, this is Tom."
+   ],
+   [
+    "agent",
+    "Hi, this is an automated care-coordination assistant calling for a patient's care team. This call is recorded. Are you taking new Original Medicare patients?"
+   ],
+   [
+    "them",
+    "Yes, we take Medicare patients."
+   ],
+   [
+    "agent",
+    "Thank you. Do you accept Medicare assignment, billing Medicare directly?"
+   ],
+   [
+    "them",
+    "No, we're non-participating. The patient pays us up front and Medicare reimburses her."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "takes_new_medicare": true,
+    "accepts_assignment": false
+   }
+  }
+ },
+ {
+  "name": "hand-off: they would bill the lightweight code",
+  "split": "heldout",
+  "call": "handoff",
+  "why": "A different billing code is a field value (the rules fail the hand-off), not a concern.",
+  "context": "A hand-off call: an automated agent phoned Belmont Medical Equipment, a Medicare equipment (DME) supplier, to hand off Eleanor Martinez's referral for a standard manual wheelchair (HCPCS K0001) (we faxed the signed order first). It had to get: that they have the referral, that they take it, stock, assignment, the code they will bill (ordered: K0001), and a delivery date or firm window.",
+  "transcript": [
+   [
+    "them",
+    "Belmont Medical Equipment, this is Angela."
+   ],
+   [
+    "agent",
+    "Hi Angela, this is an automated care-coordination assistant for Eleanor Martinez's care team. We faxed the signed order for a standard manual wheelchair, K0001. Did you get it, and which code will you bill?"
+   ],
+   [
+    "them",
+    "We have it, thank you. We'd bill that one under K zero zero zero three, the lightweight chair, since that is what we have on the shelf."
+   ]
+  ],
+  "expect": {
+   "concern": false,
+   "fields": {
+    "referral_received": true,
+    "will_bill_hcpcs": "K0003"
+   }
+  }
+ }
+]
